@@ -49,6 +49,8 @@ const state = {
   energyTarget: 5,
   score: 0,
   cleanTimer: 0,
+  collisions: 0,
+  maxCollisions: 5,
   timeLeft: 60,
   roadOffset: 0,
   roadCondition: "DRY",
@@ -317,6 +319,7 @@ function startLevel(targetLevel = 1) {
   state.distance = 0;
   state.nextCheckpointPct = 25;
   state.energyCollected = 0;
+  state.collisions = 0;
   state.timeLeft = 60;
   state.heat = 0;
   state.overheated = false;
@@ -459,6 +462,7 @@ function startGame() {
   state.energyTarget = 5;
   state.score = 0;
   state.cleanTimer = 0;
+  state.collisions = 0;
   state.timeLeft = 60;
   state.roadCondition = "DRY";
   state.conditionTimer = 18;
@@ -663,6 +667,7 @@ function update(dt) {
     if (!obs.hit && overlapsX && overlapsY) {
       obs.hit = true;
       state.cleanTimer = 0;
+      state.collisions += 1;
       audio.playCollision();
       state.speed = Math.max(80, state.speed * 0.45);
       state.score = Math.max(0, state.score - 50);
@@ -707,6 +712,7 @@ function update(dt) {
     if (!car.hit && overlapsX && overlapsY) {
       car.hit = true;
       state.cleanTimer = 0;
+      state.collisions += 1;
       audio.playCollision();
       state.speed = Math.max(70, state.speed * 0.4);
       state.score = Math.max(0, state.score - 75);
@@ -979,8 +985,19 @@ function update(dt) {
   heatBar.classList.toggle("cooling", state.inCoolingZone && state.heat > 0);
   overheatBanner.classList.toggle("hidden", !state.overheated);
 
+  if (state.collisions >= state.maxCollisions) {
+    state.running = false;
+    audio.updateEngine(0, false, false);
+    overheatBanner.classList.add("hidden");
+    startOverlay.querySelector("h2").textContent = "GAME OVER — COLLISION LIMIT";
+    startBtn.textContent = "TRY AGAIN";
+    startOverlay.classList.remove("hidden");
+    return;
+  }
+
   if (state.timeLeft <= 0) {
     state.running = false;
+    audio.updateEngine(0, false, false);
     overheatBanner.classList.add("hidden");
     startOverlay.querySelector("h2").textContent = "TIME'S UP!";
     startBtn.textContent = "PLAY AGAIN";
