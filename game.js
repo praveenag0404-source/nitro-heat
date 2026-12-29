@@ -4,6 +4,9 @@ const ctx = canvas.getContext("2d");
 const speedDisplay = document.getElementById("speedDisplay");
 const distanceDisplay = document.getElementById("distanceDisplay");
 const nitroFill = document.getElementById("nitroFill");
+const heatFill = document.getElementById("heatFill");
+const heatBar = document.getElementById("heatBar");
+const heatPercent = document.getElementById("heatPercent");
 const startOverlay = document.getElementById("startOverlay");
 const startBtn = document.getElementById("startBtn");
 
@@ -28,6 +31,8 @@ const state = {
   roadOffset: 0,
   gantryY: 160,
   nitro: 100,
+  heat: 0,
+  overheated: false,
   usingNitro: false,
   lastTime: 0,
 };
@@ -142,6 +147,8 @@ function startGame() {
   state.speed = 180;
   state.distance = 0;
   state.nitro = 100;
+  state.heat = 0;
+  state.overheated = false;
   state.roadOffset = 0;
   state.gantryY = 160;
   player.x = WIDTH / 2 - player.width / 2;
@@ -163,15 +170,25 @@ function update(dt) {
   const steeringLeft = keys.ArrowLeft || keys.KeyA;
   const steeringRight = keys.ArrowRight || keys.KeyD;
 
-  // Nitro logic: requires a minimum reserve to engage, drains while active, recharges when idle
+  // Nitro & engine heat logic
   const nitroBar = nitroFill.parentElement;
-  const wantsNitro = keys.Space && state.speed > 50;
+  const wantsNitro = keys.Space && state.speed > 50 && !state.overheated;
   if (wantsNitro && (state.usingNitro ? state.nitro > 0 : state.nitro >= 15)) {
     state.usingNitro = true;
     state.nitro = Math.max(0, state.nitro - 40 * dt);
+    state.heat = Math.min(100, state.heat + 32 * dt);
+    if (state.heat >= 100) {
+      state.overheated = true;
+      state.usingNitro = false;
+    }
   } else {
     state.usingNitro = false;
     state.nitro = Math.min(100, state.nitro + 12 * dt);
+    const coolRate = state.overheated ? 22 : 16;
+    state.heat = Math.max(0, state.heat - coolRate * dt);
+    if (state.overheated && state.heat <= 60) {
+      state.overheated = false;
+    }
   }
   nitroBar.classList.toggle("active", state.usingNitro);
 
@@ -311,6 +328,10 @@ function update(dt) {
   speedDisplay.innerHTML = `${Math.round(state.speed * 0.4)} <small>KM/H</small>`;
   distanceDisplay.innerHTML = `${Math.floor(state.distance)} <small>M</small>`;
   nitroFill.style.width = `${state.nitro}%`;
+  heatFill.style.width = `${state.heat}%`;
+  heatPercent.textContent = `${Math.round(state.heat)}%`;
+  heatBar.classList.toggle("hot", state.heat >= 70 && !state.overheated);
+  heatBar.classList.toggle("overheat", state.overheated);
 }
 
 function drawBackground() {
