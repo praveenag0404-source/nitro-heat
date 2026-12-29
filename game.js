@@ -217,7 +217,17 @@ const player = {
   bouncePhase: 0,
 };
 
-// Exhaust / nitro particles
+// Advanced AI rival racer competing for the finish line
+const rival = {
+  width: 46,
+  height: 82,
+  x: ROAD_LEFT + LANE_WIDTH * 1.5 - 23,
+  y: HEIGHT - 230,
+  vx: 0,
+  targetX: ROAD_LEFT + LANE_WIDTH * 1.5 - 23,
+  speed: 250,
+  distance: 0,
+};
 const particles = [];
 
 // Input state
@@ -284,6 +294,12 @@ function startGame() {
   player.angle = 0;
   player.wheelAngle = 0;
   player.braking = false;
+  rival.x = ROAD_LEFT + LANE_WIDTH * 0.5 - rival.width / 2;
+  rival.targetX = rival.x;
+  rival.y = HEIGHT - 230;
+  rival.vx = 0;
+  rival.speed = 250;
+  rival.distance = 0;
   particles.length = 0;
   initScenery();
   initCoolingZones();
@@ -635,6 +651,36 @@ function update(dt) {
   // Update timer, score, and level progress
   state.timeLeft = Math.max(0, state.timeLeft - dt);
   state.score += (state.speed * dt) / 8 + (state.usingNitro ? 20 * dt : 0);
+
+  // Update advanced AI rival racer: competitive speed + obstacle avoidance
+  const rivalTargetSpeed = Math.min(state.baseMaxSpeed + 25, 290 + (state.level - 1) * 28);
+  rival.speed += (rivalTargetSpeed - rival.speed) * Math.min(1, 1.8 * dt);
+  rival.distance += (rival.speed * dt) / 10;
+
+  // Intelligent lane selection to avoid nearby obstacles
+  let bestLane = Math.floor((rival.x + rival.width / 2 - ROAD_LEFT) / LANE_WIDTH);
+  bestLane = Math.max(0, Math.min(LANE_COUNT - 1, bestLane));
+  const blocked = obstacles.some(
+    (o) => !o.hit && o.y > rival.y - 180 && o.y < rival.y + rival.height && Math.abs((o.x + o.width / 2) - (rival.x + rival.width / 2)) < LANE_WIDTH * 0.55
+  );
+  if (blocked) {
+    for (let l = 0; l < LANE_COUNT; l++) {
+      const lx = ROAD_LEFT + l * LANE_WIDTH + LANE_WIDTH / 2;
+      const safe = !obstacles.some(
+        (o) => !o.hit && o.y > rival.y - 180 && o.y < rival.y + rival.height && Math.abs((o.x + o.width / 2) - lx) < LANE_WIDTH * 0.55
+      );
+      if (safe) {
+        bestLane = l;
+        break;
+      }
+    }
+  }
+  rival.targetX = ROAD_LEFT + bestLane * LANE_WIDTH + (LANE_WIDTH - rival.width) / 2;
+  rival.x += (rival.targetX - rival.x) * Math.min(1, 6 * dt);
+
+  const relDist = rival.distance - state.distance;
+  const desiredRivalY = player.y - relDist * 4.5;
+  rival.y += (desiredRivalY - rival.y) * Math.min(1, 5 * dt);
 
   // Advance level only when BOTH objectives (energy targets + checkpoint) are met
   const progressPct = Math.min(100, (state.distance / state.levelDistance) * 100);
@@ -1432,6 +1478,66 @@ function drawConditionBadge() {
   ctx.restore();
 }
 
+function drawRivalRacer() {
+  if (rival.y < -120 || rival.y > HEIGHT + 120) return;
+
+  ctx.save();
+  ctx.translate(rival.x, rival.y);
+
+  // Shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+  ctx.beginPath();
+  ctx.roundRect(4, 7, rival.width, rival.height, 11);
+  ctx.fill();
+
+  // Wheels
+  ctx.fillStyle = "#0e1116";
+  ctx.fillRect(-3, 12, 6, 16);
+  ctx.fillRect(rival.width - 3, 12, 6, 16);
+  ctx.fillRect(-3, rival.height - 28, 6, 17);
+  ctx.fillRect(rival.width - 3, rival.height - 28, 6, 17);
+
+  // Sleek dark-purple & gold rival body
+  const bodyGrad = ctx.createLinearGradient(0, 0, rival.width, 0);
+  bodyGrad.addColorStop(0, "#311b92");
+  bodyGrad.addColorStop(0.5, "#651fff");
+  bodyGrad.addColorStop(1, "#311b92");
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, rival.width, rival.height, [14, 14, 9, 9]);
+  ctx.fill();
+
+  // Gold center racing stripe
+  ctx.fillStyle = "#ffd740";
+  ctx.fillRect(rival.width / 2 - 2.5, 2, 5, rival.height - 6);
+
+  // Windshield & rear glass
+  ctx.fillStyle = "#111b27";
+  ctx.beginPath();
+  ctx.roundRect(7, 17, rival.width - 14, 18, [8, 8, 3, 3]);
+  ctx.roundRect(8, rival.height - 25, rival.width - 16, 12, [3, 3, 5, 5]);
+  ctx.fill();
+
+  // Rear wing
+  ctx.fillStyle = "#111827";
+  ctx.fillRect(-2, rival.height - 9, rival.width + 4, 5);
+  ctx.fillStyle = "#ffd740";
+  ctx.fillRect(0, rival.height - 8, rival.width, 2);
+
+  // Tag label above rival
+  ctx.fillStyle = "rgba(17, 24, 39, 0.85)";
+  ctx.beginPath();
+  ctx.roundRect(rival.width / 2 - 22, -20, 44, 14, 4);
+  ctx.fill();
+  ctx.fillStyle = "#ffd740";
+  ctx.font = "800 9px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("RIVAL", rival.width / 2, -13);
+
+  ctx.restore();
+}
+
 function render() {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
@@ -1444,6 +1550,7 @@ function render() {
   drawNitroItems();
   drawObstacles();
   drawTrafficCars();
+  drawRivalRacer();
   drawParticles();
   drawCar(player);
   drawScenery();
