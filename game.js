@@ -171,25 +171,36 @@ function update(dt) {
     state.nitro = Math.min(100, state.nitro + 12 * dt);
   }
 
-  // Speed logic
+  // Progressive acceleration, crisp braking, and enforced speed limits
   const maxSpeed = state.usingNitro ? state.nitroMaxSpeed : state.baseMaxSpeed;
   if (accelerating || state.usingNitro) {
-    const accel = state.usingNitro ? 520 : 280;
+    const speedRatio = Math.min(1, state.speed / maxSpeed);
+    const baseAccel = state.usingNitro ? 580 : 340;
+    const accel = baseAccel * (1 - 0.55 * speedRatio);
     state.speed = Math.min(maxSpeed, state.speed + accel * dt);
   } else if (braking) {
-    state.speed = Math.max(0, state.speed - 420 * dt);
+    state.speed = Math.max(0, state.speed - 520 * dt);
   } else {
-    // Gentle coasting slowdown
-    state.speed = Math.max(0, state.speed - 110 * dt);
+    // Natural rolling resistance / engine braking
+    state.speed = Math.max(0, state.speed - (95 + state.speed * 0.25) * dt);
   }
 
-  // Smooth steering with velocity, damping, and body tilt
+  // Smoothly clamp back to base speed limit when nitro ends
+  if (!state.usingNitro && state.speed > state.baseMaxSpeed) {
+    state.speed = Math.max(state.baseMaxSpeed, state.speed - 280 * dt);
+  }
+
+  // Speed-sensitive steering: minimal when stopped, responsive mid-speed, stable at top speed
   player.braking = braking;
   const steerInput = (steeringRight ? 1 : 0) - (steeringLeft ? 1 : 0);
+  const speedFactor = Math.min(1, state.speed / 120);
+  const highSpeedStability = 1 - 0.22 * Math.min(1, state.speed / state.nitroMaxSpeed);
+  const steerSensitivity = speedFactor * highSpeedStability;
+  const currentMaxSteer = player.maxSteerSpeed * Math.max(0.25, steerSensitivity);
 
-  if (steerInput !== 0) {
-    player.vx += steerInput * player.steerAccel * dt;
-    player.vx = Math.max(-player.maxSteerSpeed, Math.min(player.maxSteerSpeed, player.vx));
+  if (steerInput !== 0 && state.speed > 5) {
+    player.vx += steerInput * player.steerAccel * steerSensitivity * dt;
+    player.vx = Math.max(-currentMaxSteer, Math.min(currentMaxSteer, player.vx));
   } else {
     player.vx *= Math.exp(-player.steerDamping * dt);
     if (Math.abs(player.vx) < 2) player.vx = 0;
@@ -203,6 +214,13 @@ function update(dt) {
 
   const targetWheelAngle = steerInput * 0.38;
   player.wheelAngle += (targetWheelAngle - player.wheelAngle) * Math.min(1, 16 * dt);
+
+  // Subtle forward/back weight transfer on acceleration or braking
+  const baseY = HEIGHT - 138;
+  const targetY = braking && state.speed > 10
+    ? baseY + 6
+    : (state.usingNitro ? baseY - 12 : (accelerating ? baseY - 5 : baseY));
+  player.y += (targetY - player.y) * Math.min(1, 8 * dt);
 
   // Subtle high-speed suspension bounce
   player.bouncePhase += (state.speed * 0.04 + 6) * dt;
