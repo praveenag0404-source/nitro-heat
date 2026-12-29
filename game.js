@@ -43,6 +43,7 @@ const state = {
   energyCollected: 0,
   energyTarget: 5,
   score: 0,
+  cleanTimer: 0,
   timeLeft: 60,
   roadOffset: 0,
   roadCondition: "DRY",
@@ -289,6 +290,7 @@ function startGame() {
   state.energyCollected = 0;
   state.energyTarget = 5;
   state.score = 0;
+  state.cleanTimer = 0;
   state.timeLeft = 60;
   state.roadCondition = "DRY";
   state.conditionTimer = 18;
@@ -492,6 +494,7 @@ function update(dt) {
     const overlapsY = player.y + player.height - 6 > obs.y && player.y + 6 < obs.y + obs.height;
     if (!obs.hit && overlapsX && overlapsY) {
       obs.hit = true;
+      state.cleanTimer = 0;
       state.speed = Math.max(80, state.speed * 0.45);
       state.score = Math.max(0, state.score - 50);
       addPopup("CRASH! -50", player.x + player.width / 2, player.y - 10, "#ff5252");
@@ -534,6 +537,7 @@ function update(dt) {
     const overlapsY = player.y + player.height - 6 > car.y && player.y + 6 < car.y + car.height;
     if (!car.hit && overlapsX && overlapsY) {
       car.hit = true;
+      state.cleanTimer = 0;
       state.speed = Math.max(70, state.speed * 0.4);
       state.score = Math.max(0, state.score - 75);
       addPopup("TRAFFIC HIT! -75", player.x + player.width / 2, player.y - 12, "#ff5252");
@@ -659,9 +663,19 @@ function update(dt) {
     }
   }
 
-  // Update timer, score, and level progress
+  // Update timer, score (including clean-drive & efficient heat management bonuses)
   state.timeLeft = Math.max(0, state.timeLeft - dt);
-  state.score += (state.speed * dt) / 8 + (state.usingNitro ? 20 * dt : 0);
+  const optimalHeat = state.heat >= 30 && state.heat < 80 && !state.overheated;
+  state.score += (state.speed * dt) / 8 + (state.usingNitro ? 20 * dt : 0) + (optimalHeat ? 15 * dt : 0);
+
+  if (state.speed > 100) {
+    state.cleanTimer += dt;
+    if (state.cleanTimer >= 5) {
+      state.cleanTimer = 0;
+      state.score += 75;
+      addPopup("CLEAN DRIVE! +75", player.x + player.width / 2, player.y - 20, "#69f0ae");
+    }
+  }
 
   // Update advanced AI rival racer: competitive speed + sharper obstacle avoidance per level
   const rivalTargetSpeed = Math.min(state.baseMaxSpeed + 35, 300 + (state.level - 1) * 36);
