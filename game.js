@@ -38,7 +38,7 @@ const state = {
   overheatMaxSpeed: 230,
   distance: 0,
   level: 1,
-  levelDistance: 400,
+  levelDistance: 600,
   nextCheckpointPct: 25,
   energyCollected: 0,
   energyTarget: 5,
@@ -77,7 +77,7 @@ function spawnTrafficCar(yPos) {
     laneTimer: 1.5 + Math.random() * 2.5,
     width,
     height,
-    speed: 110 + Math.random() * 140,
+    speed: 135 + Math.random() * 140 + (state.level - 1) * 18,
     color: TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)],
     hit: false,
   });
@@ -91,7 +91,7 @@ function spawnCoolingZone(yPos) {
     x: ROAD_LEFT + lane * LANE_WIDTH + 10,
     y: yPos,
     width: padWidth,
-    height: 170,
+    height: 135,
   });
 }
 
@@ -264,7 +264,7 @@ function startGame() {
   state.speed = 180;
   state.distance = 0;
   state.level = 1;
-  state.levelDistance = 400;
+  state.levelDistance = 600;
   state.nextCheckpointPct = 25;
   state.energyCollected = 0;
   state.energyTarget = 5;
@@ -652,7 +652,7 @@ function update(dt) {
     state.level += 1;
     state.distance = 0;
     state.nextCheckpointPct = 25;
-    state.levelDistance = Math.round(state.levelDistance * 1.2);
+    state.levelDistance = Math.round(state.levelDistance * 1.25);
     state.energyCollected = 0;
     state.energyTarget += 1;
     state.timeLeft += 25;
