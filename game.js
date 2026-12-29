@@ -39,6 +39,7 @@ const state = {
   distance: 0,
   level: 1,
   levelDistance: 400,
+  nextCheckpointPct: 25,
   energyCollected: 0,
   energyTarget: 5,
   score: 0,
@@ -261,6 +262,7 @@ function startGame() {
   state.distance = 0;
   state.level = 1;
   state.levelDistance = 400;
+  state.nextCheckpointPct = 25;
   state.energyCollected = 0;
   state.energyTarget = 5;
   state.score = 0;
@@ -625,12 +627,21 @@ function update(dt) {
   state.score += (state.speed * dt) / 8 + (state.usingNitro ? 20 * dt : 0);
 
   // Advance level only when BOTH objectives (energy targets + checkpoint) are met
+  const progressPct = Math.min(100, (state.distance / state.levelDistance) * 100);
+  if (state.nextCheckpointPct < 100 && progressPct >= state.nextCheckpointPct) {
+    state.timeLeft += 5;
+    state.score += 150;
+    addPopup(`CHECKPOINT ${state.nextCheckpointPct}%! +5s`, WIDTH / 2, player.y - 28, "#69f0ae");
+    state.nextCheckpointPct += 25;
+  }
+
   const checkpointReached = state.distance >= state.levelDistance;
   const energyDone = state.energyCollected >= state.energyTarget;
 
   if (checkpointReached && energyDone) {
     state.level += 1;
     state.distance = 0;
+    state.nextCheckpointPct = 25;
     state.levelDistance = Math.round(state.levelDistance * 1.2);
     state.energyCollected = 0;
     state.energyTarget += 1;
