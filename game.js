@@ -81,12 +81,22 @@ function initScenery() {
 
 // Player car
 const player = {
-  width: 44,
-  height: 78,
-  x: WIDTH / 2 - 22,
-  y: HEIGHT - 130,
-  steerSpeed: 320,
+  width: 46,
+  height: 84,
+  x: WIDTH / 2 - 23,
+  y: HEIGHT - 138,
+  vx: 0,
+  steerAccel: 2100,
+  maxSteerSpeed: 340,
+  steerDamping: 10,
+  angle: 0,
+  wheelAngle: 0,
+  braking: false,
+  bouncePhase: 0,
 };
+
+// Exhaust / nitro particles
+const particles = [];
 
 // Input state
 const keys = {
@@ -128,7 +138,12 @@ function startGame() {
   state.roadOffset = 0;
   state.gantryY = 160;
   player.x = WIDTH / 2 - player.width / 2;
-  player.y = HEIGHT - 130;
+  player.y = HEIGHT - 138;
+  player.vx = 0;
+  player.angle = 0;
+  player.wheelAngle = 0;
+  player.braking = false;
+  particles.length = 0;
   initScenery();
   startOverlay.classList.add("hidden");
   state.lastTime = performance.now();
@@ -161,18 +176,81 @@ function update(dt) {
     state.speed = Math.max(0, state.speed - 110 * dt);
   }
 
-  // Smooth steering
-  if (steeringLeft) {
-    player.x -= player.steerSpeed * dt;
+  // Smooth steering with velocity, damping, and body tilt
+  player.braking = braking;
+  const steerInput = (steeringRight ? 1 : 0) - (steeringLeft ? 1 : 0);
+
+  if (steerInput !== 0) {
+    player.vx += steerInput * player.steerAccel * dt;
+    player.vx = Math.max(-player.maxSteerSpeed, Math.min(player.maxSteerSpeed, player.vx));
+  } else {
+    player.vx *= Math.exp(-player.steerDamping * dt);
+    if (Math.abs(player.vx) < 2) player.vx = 0;
   }
-  if (steeringRight) {
-    player.x += player.steerSpeed * dt;
-  }
+
+  player.x += player.vx * dt;
+
+  // Target body tilt and front wheel angle
+  const targetAngle = (player.vx / player.maxSteerSpeed) * 0.14;
+  player.angle += (targetAngle - player.angle) * Math.min(1, 14 * dt);
+
+  const targetWheelAngle = steerInput * 0.38;
+  player.wheelAngle += (targetWheelAngle - player.wheelAngle) * Math.min(1, 16 * dt);
+
+  // Subtle high-speed suspension bounce
+  player.bouncePhase += (state.speed * 0.04 + 6) * dt;
 
   // Keep player within road boundaries
   const minX = ROAD_LEFT + 8;
   const maxX = ROAD_RIGHT - player.width - 8;
-  player.x = Math.max(minX, Math.min(maxX, player.x));
+  if (player.x < minX) {
+    player.x = minX;
+    player.vx = 0;
+  } else if (player.x > maxX) {
+    player.x = maxX;
+    player.vx = 0;
+  }
+
+  // Spawn exhaust / nitro particles
+  if (state.speed > 60) {
+    const cx = player.x + player.width / 2;
+    const rearY = player.y + player.height - 2;
+    if (state.usingNitro) {
+      for (let i = 0; i < 2; i++) {
+        particles.push({
+          x: cx + (i === 0 ? -10 : 10) + (Math.random() - 0.5) * 4,
+          y: rearY,
+          vx: (Math.random() - 0.5) * 35,
+          vy: 140 + Math.random() * 110,
+          life: 0.25 + Math.random() * 0.18,
+          maxLife: 0.43,
+          size: 4 + Math.random() * 4,
+          color: Math.random() > 0.4 ? "#ff9800" : "#fff176",
+        });
+      }
+    } else if (Math.random() < 0.35) {
+      particles.push({
+        x: cx + (Math.random() > 0.5 ? -10 : 10),
+        y: rearY,
+        vx: (Math.random() - 0.5) * 20,
+        vy: 50 + state.speed * 0.15,
+        life: 0.35 + Math.random() * 0.2,
+        maxLife: 0.55,
+        size: 3 + Math.random() * 3,
+        color: "rgba(210, 218, 230, 0.45)",
+      });
+    }
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+    }
+  }
 
   // Scroll road, scenery, specks, and start gantry
   const scroll = state.speed * dt;
@@ -441,61 +519,167 @@ function drawStartGantry() {
   ctx.restore();
 }
 
-function drawCar(car) {
-  ctx.save();
-  ctx.translate(car.x, car.y);
-
-  // Nitro flame effect
-  if (state.usingNitro && state.running) {
-    const flameHeight = 16 + Math.random() * 14;
-    ctx.fillStyle = "#ff9800";
+function drawParticles() {
+  for (const p of particles) {
+    const alpha = Math.max(0, p.life / p.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
     ctx.beginPath();
-    ctx.moveTo(10, car.height - 2);
-    ctx.lineTo(18, car.height + flameHeight);
-    ctx.lineTo(26, car.height - 2);
-    ctx.moveTo(car.width - 26, car.height - 2);
-    ctx.lineTo(car.width - 18, car.height + flameHeight);
-    ctx.lineTo(car.width - 10, car.height - 2);
+    ctx.arc(p.x, p.y, p.size * (0.6 + (1 - alpha) * 0.6), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawWheel(x, y, w, h, angle = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = "#0e1116";
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2, w, h, 2);
+  ctx.fill();
+  ctx.fillStyle = "#374151";
+  ctx.fillRect(-w / 2 + 1, -h / 2 + 3, 2, h - 6);
+  ctx.restore();
+}
+
+function drawCar(car) {
+  const cx = car.x + car.width / 2;
+  const cy = car.y + car.height / 2;
+  const speedRatio = Math.min(1, state.speed / state.nitroMaxSpeed);
+  const bounceY = state.running
+    ? Math.sin(car.bouncePhase) * (0.6 + speedRatio * (state.usingNitro ? 1.8 : 0.9))
+    : 0;
+
+  ctx.save();
+  ctx.translate(cx, cy + bounceY);
+  ctx.rotate(car.angle);
+  ctx.translate(-car.width / 2, -car.height / 2);
+
+  // Headlight beams projected onto the asphalt ahead
+  const beamGrad = ctx.createLinearGradient(0, -70, 0, 8);
+  beamGrad.addColorStop(0, "rgba(255, 248, 196, 0)");
+  beamGrad.addColorStop(1, "rgba(255, 248, 196, 0.22)");
+  ctx.fillStyle = beamGrad;
+  ctx.beginPath();
+  ctx.moveTo(8, 4);
+  ctx.lineTo(-10, -72);
+  ctx.lineTo(22, -72);
+  ctx.lineTo(16, 4);
+  ctx.moveTo(car.width - 16, 4);
+  ctx.lineTo(car.width - 22, -72);
+  ctx.lineTo(car.width + 10, -72);
+  ctx.lineTo(car.width - 8, 4);
+  ctx.fill();
+
+  // Animated twin nitro exhaust flames
+  if (state.usingNitro && state.running) {
+    const flameLen = 18 + Math.random() * 18;
+    ctx.fillStyle = "#ff6d00";
+    ctx.beginPath();
+    ctx.moveTo(9, car.height - 2);
+    ctx.lineTo(14, car.height + flameLen);
+    ctx.lineTo(19, car.height - 2);
+    ctx.moveTo(car.width - 19, car.height - 2);
+    ctx.lineTo(car.width - 14, car.height + flameLen);
+    ctx.lineTo(car.width - 9, car.height - 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#fff59d";
+    ctx.beginPath();
+    ctx.moveTo(11, car.height - 2);
+    ctx.lineTo(14, car.height + flameLen * 0.58);
+    ctx.lineTo(17, car.height - 2);
+    ctx.moveTo(car.width - 17, car.height - 2);
+    ctx.lineTo(car.width - 14, car.height + flameLen * 0.58);
+    ctx.lineTo(car.width - 11, car.height - 2);
     ctx.fill();
   }
 
-  // Shadow
-  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-  ctx.fillRect(4, 6, car.width, car.height);
-
-  // Wheels
-  ctx.fillStyle = "#0e1116";
-  ctx.fillRect(-4, 10, 6, 16);
-  ctx.fillRect(car.width - 2, 10, 6, 16);
-  ctx.fillRect(-4, car.height - 26, 6, 16);
-  ctx.fillRect(car.width - 2, car.height - 26, 6, 16);
-
-  // Body
-  ctx.fillStyle = "#ff5722";
+  // Ground drop shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
   ctx.beginPath();
-  ctx.roundRect(0, 0, car.width, car.height, 8);
+  ctx.roundRect(4, 7, car.width, car.height, 11);
   ctx.fill();
 
-  // Windshield
-  ctx.fillStyle = "#1b2838";
+  // Steerable front wheels & fixed rear wheels
+  drawWheel(-1, 18, 7, 17, car.wheelAngle);
+  drawWheel(car.width + 1, 18, 7, 17, car.wheelAngle);
+  drawWheel(-1, car.height - 19, 8, 19, 0);
+  drawWheel(car.width + 1, car.height - 19, 8, 19, 0);
+
+  // Main aerodynamic body
+  const bodyGrad = ctx.createLinearGradient(0, 0, car.width, 0);
+  bodyGrad.addColorStop(0, "#d84315");
+  bodyGrad.addColorStop(0.5, "#ff5722");
+  bodyGrad.addColorStop(1, "#bf360c");
+  ctx.fillStyle = bodyGrad;
   ctx.beginPath();
-  ctx.roundRect(7, 16, car.width - 14, 18, 4);
+  ctx.roundRect(0, 0, car.width, car.height, [14, 14, 9, 9]);
+  ctx.fill();
+
+  // Side air intakes
+  ctx.fillStyle = "#1f242d";
+  ctx.fillRect(1, 36, 3, 20);
+  ctx.fillRect(car.width - 4, 36, 3, 20);
+
+  // Dual racing stripes
+  ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.fillRect(car.width / 2 - 5, 2, 3.5, car.height - 6);
+  ctx.fillRect(car.width / 2 + 1.5, 2, 3.5, car.height - 6);
+
+  // Front windshield with glass reflection
+  ctx.fillStyle = "#111b27";
+  ctx.beginPath();
+  ctx.roundRect(7, 18, car.width - 14, 19, [8, 8, 3, 3]);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.beginPath();
+  ctx.moveTo(11, 20);
+  ctx.lineTo(19, 20);
+  ctx.lineTo(13, 34);
+  ctx.lineTo(8, 34);
+  ctx.closePath();
+  ctx.fill();
+
+  // Roof highlight
+  ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.beginPath();
+  ctx.roundRect(10, 38, car.width - 20, 18, 4);
   ctx.fill();
 
   // Rear window
-  ctx.fillStyle = "#1b2838";
+  ctx.fillStyle = "#111b27";
   ctx.beginPath();
-  ctx.roundRect(8, car.height - 22, car.width - 16, 11, 3);
+  ctx.roundRect(8, car.height - 26, car.width - 16, 12, [3, 3, 5, 5]);
   ctx.fill();
 
-  // Racing stripe
-  ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-  ctx.fillRect(car.width / 2 - 3, 2, 6, car.height - 4);
+  // Rear spoiler / wing
+  ctx.fillStyle = "#181d26";
+  ctx.beginPath();
+  ctx.roundRect(-2, car.height - 10, car.width + 4, 6, 2);
+  ctx.fill();
+  ctx.fillStyle = "#ff7043";
+  ctx.fillRect(0, car.height - 9, car.width, 2);
 
   // Headlights
-  ctx.fillStyle = "#fff59d";
-  ctx.fillRect(6, 2, 8, 4);
-  ctx.fillRect(car.width - 14, 2, 8, 4);
+  ctx.fillStyle = "#fff9c4";
+  ctx.fillRect(6, 2, 9, 4);
+  ctx.fillRect(car.width - 15, 2, 9, 4);
+
+  // Brake lights (bright glow when braking)
+  ctx.fillStyle = car.braking ? "#ff1744" : "#8e0000";
+  ctx.fillRect(6, car.height - 3, 9, 3);
+  ctx.fillRect(car.width - 15, car.height - 3, 9, 3);
+  if (car.braking) {
+    ctx.fillStyle = "rgba(255, 23, 68, 0.35)";
+    ctx.beginPath();
+    ctx.arc(10, car.height - 1, 9, 0, Math.PI * 2);
+    ctx.arc(car.width - 10, car.height - 1, 9, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   ctx.restore();
 }
@@ -503,6 +687,7 @@ function drawCar(car) {
 function render() {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   drawRoad();
+  drawParticles();
   drawCar(player);
   drawScenery();
   drawStartGantry();
