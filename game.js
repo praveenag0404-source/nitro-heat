@@ -33,9 +33,30 @@ const state = {
   nitro: 100,
   heat: 0,
   overheated: false,
+  inCoolingZone: false,
   usingNitro: false,
   lastTime: 0,
 };
+
+// Designated cooling zones on the track
+const coolingZones = [];
+
+function spawnCoolingZone(yPos) {
+  const lane = Math.floor(Math.random() * LANE_COUNT);
+  const padWidth = LANE_WIDTH - 20;
+  coolingZones.push({
+    x: ROAD_LEFT + lane * LANE_WIDTH + 10,
+    y: yPos,
+    width: padWidth,
+    height: 170,
+  });
+}
+
+function initCoolingZones() {
+  coolingZones.length = 0;
+  spawnCoolingZone(-260);
+  spawnCoolingZone(-920);
+}
 
 // Decorative scenery items on left & right verges
 const scenery = [];
@@ -149,6 +170,7 @@ function startGame() {
   state.nitro = 100;
   state.heat = 0;
   state.overheated = false;
+  state.inCoolingZone = false;
   state.roadOffset = 0;
   state.gantryY = 160;
   player.x = WIDTH / 2 - player.width / 2;
@@ -159,6 +181,7 @@ function startGame() {
   player.braking = false;
   particles.length = 0;
   initScenery();
+  initCoolingZones();
   startOverlay.classList.add("hidden");
   state.lastTime = performance.now();
   requestAnimationFrame(gameLoop);
@@ -169,28 +192,6 @@ function update(dt) {
   const braking = keys.ArrowDown || keys.KeyS;
   const steeringLeft = keys.ArrowLeft || keys.KeyA;
   const steeringRight = keys.ArrowRight || keys.KeyD;
-
-  // Nitro & engine heat logic
-  const nitroBar = nitroFill.parentElement;
-  const wantsNitro = keys.Space && state.speed > 50 && !state.overheated;
-  if (wantsNitro && (state.usingNitro ? state.nitro > 0 : state.nitro >= 15)) {
-    state.usingNitro = true;
-    state.nitro = Math.max(0, state.nitro - 40 * dt);
-    state.heat = Math.min(100, state.heat + 32 * dt);
-    if (state.heat >= 100) {
-      state.overheated = true;
-      state.usingNitro = false;
-    }
-  } else {
-    state.usingNitro = false;
-    state.nitro = Math.min(100, state.nitro + 12 * dt);
-    const coolRate = state.overheated ? 22 : 16;
-    state.heat = Math.max(0, state.heat - coolRate * dt);
-    if (state.overheated && state.heat <= 60) {
-      state.overheated = false;
-    }
-  }
-  nitroBar.classList.toggle("active", state.usingNitro);
 
   // Progressive acceleration, crisp braking, and enforced speed limits
   const maxSpeed = state.usingNitro ? state.nitroMaxSpeed : state.baseMaxSpeed;
@@ -298,12 +299,68 @@ function update(dt) {
     }
   }
 
-  // Scroll road, scenery, specks, and start gantry
+  // Scroll road, scenery, specks, cooling zones, and start gantry
   const scroll = state.speed * dt;
   state.roadOffset = (state.roadOffset + scroll) % 80;
   state.distance += scroll / 10;
   if (state.gantryY < HEIGHT + 140) {
     state.gantryY += scroll;
+  }
+
+  // Update cooling zones & check overlap with player car
+  state.inCoolingZone = false;
+  for (let i = coolingZones.length - 1; i >= 0; i--) {
+    const zone = coolingZones[i];
+    zone.y += scroll;
+
+    const overlapsX = player.x + player.width > zone.x && player.x < zone.x + zone.width;
+    const overlapsY = player.y + player.height > zone.y && player.y < zone.y + zone.height;
+    if (overlapsX && overlapsY) {
+      state.inCoolingZone = true;
+    }
+
+    if (zone.y > HEIGHT + 40) {
+      coolingZones.splice(i, 1);
+      spawnCoolingZone(-620 - Math.random() * 260);
+    }
+  }
+
+  // Nitro & automatic engine cooling (boosted inside cooling zones)
+  const nitroBar = nitroFill.parentElement;
+  const wantsNitro = keys.Space && state.speed > 50 && !state.overheated;
+  if (wantsNitro && (state.usingNitro ? state.nitro > 0 : state.nitro >= 15)) {
+    state.usingNitro = true;
+    state.nitro = Math.max(0, state.nitro - 40 * dt);
+    const heatGain = state.inCoolingZone ? 14 : 32;
+    state.heat = Math.min(100, state.heat + heatGain * dt);
+    if (state.heat >= 100) {
+      state.overheated = true;
+      state.usingNitro = false;
+    }
+  } else {
+    state.usingNitro = false;
+    state.nitro = Math.min(100, state.nitro + 12 * dt);
+    const baseCool = state.overheated ? 22 : 16;
+    const coolRate = state.inCoolingZone ? 52 : baseCool;
+    state.heat = Math.max(0, state.heat - coolRate * dt);
+    if (state.overheated && state.heat <= 60) {
+      state.overheated = false;
+    }
+  }
+  nitroBar.classList.toggle("active", state.usingNitro);
+
+  // Subtle coolant mist particles while inside a cooling zone
+  if (state.inCoolingZone && state.heat > 0 && Math.random() < 0.5) {
+    particles.push({
+      x: player.x + Math.random() * player.width,
+      y: player.y + Math.random() * player.height,
+      vx: (Math.random() - 0.5) * 40,
+      vy: 60 + Math.random() * 60,
+      life: 0.32,
+      maxLife: 0.32,
+      size: 3 + Math.random() * 3,
+      color: "rgba(0, 229, 255, 0.75)",
+    });
   }
 
   for (const item of scenery) {
@@ -330,8 +387,9 @@ function update(dt) {
   nitroFill.style.width = `${state.nitro}%`;
   heatFill.style.width = `${state.heat}%`;
   heatPercent.textContent = `${Math.round(state.heat)}%`;
-  heatBar.classList.toggle("hot", state.heat >= 70 && !state.overheated);
+  heatBar.classList.toggle("hot", state.heat >= 70 && !state.overheated && !state.inCoolingZone);
   heatBar.classList.toggle("overheat", state.overheated);
+  heatBar.classList.toggle("cooling", state.inCoolingZone && state.heat > 0);
 }
 
 function drawBackground() {
@@ -753,6 +811,48 @@ function drawSpeedLines() {
   ctx.restore();
 }
 
+function drawCoolingZones() {
+  for (const zone of coolingZones) {
+    ctx.save();
+
+    // Glowing cyan pad base
+    const grad = ctx.createLinearGradient(0, zone.y, 0, zone.y + zone.height);
+    grad.addColorStop(0, "rgba(0, 229, 255, 0.08)");
+    grad.addColorStop(0.5, "rgba(0, 229, 255, 0.34)");
+    grad.addColorStop(1, "rgba(0, 229, 255, 0.08)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(zone.x, zone.y, zone.width, zone.height, 10);
+    ctx.fill();
+
+    // Crisp neon border
+    ctx.strokeStyle = "rgba(128, 240, 255, 0.78)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Forward chevron stripes
+    const cx = zone.x + zone.width / 2;
+    ctx.strokeStyle = "rgba(200, 252, 255, 0.75)";
+    ctx.lineWidth = 3;
+    for (let y = zone.y + 34; y < zone.y + zone.height - 20; y += 34) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 18, y + 10);
+      ctx.lineTo(cx, y - 4);
+      ctx.lineTo(cx + 18, y + 10);
+      ctx.stroke();
+    }
+
+    // Label
+    ctx.fillStyle = "#e0f7fa";
+    ctx.font = "800 11px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("COOL ZONE", cx, zone.y + zone.height - 16);
+
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
@@ -760,6 +860,7 @@ function render() {
     ctx.translate((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3);
   }
   drawRoad();
+  drawCoolingZones();
   drawParticles();
   drawCar(player);
   drawScenery();

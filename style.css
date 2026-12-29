@@ -126,6 +126,11 @@ body {
   box-shadow: 0 0 14px rgba(255, 23, 68, 0.95);
 }
 
+.heat-bar.cooling {
+  border-color: #00e5ff;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.85);
+}
+
 #heatPercent {
   color: #f4f6fb;
   font-variant-numeric: tabular-nums;
