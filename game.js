@@ -44,6 +44,8 @@ const state = {
   score: 0,
   timeLeft: 60,
   roadOffset: 0,
+  roadCondition: "DRY",
+  conditionTimer: 18,
   gantryY: 160,
   nitro: 100,
   heat: 0,
@@ -53,11 +55,30 @@ const state = {
   lastTime: 0,
 };
 
-// Designated cooling zones, static obstacles & collectible nitro cells
+// Designated cooling zones, static/moving obstacles, traffic & collectible nitro cells
 const coolingZones = [];
 const obstacles = [];
+const trafficCars = [];
 const nitroItems = [];
 const popups = [];
+
+const TRAFFIC_COLORS = ["#2979ff", "#00b0ff", "#7c4dff", "#e91e63", "#00e676", "#cfd8dc"];
+
+function spawnTrafficCar(yPos) {
+  const lane = Math.floor(Math.random() * LANE_COUNT);
+  const width = 42;
+  const height = 74;
+  trafficCars.push({
+    lane,
+    x: ROAD_LEFT + lane * LANE_WIDTH + (LANE_WIDTH - width) / 2,
+    y: yPos,
+    width,
+    height,
+    speed: 110 + Math.random() * 110,
+    color: TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)],
+    hit: false,
+  });
+}
 
 function spawnCoolingZone(yPos) {
   const lane = Math.floor(Math.random() * LANE_COUNT);
@@ -77,14 +98,15 @@ function spawnObstacle(yPos, avoidLane = -1) {
     lane = (lane + 1 + Math.floor(Math.random() * (LANE_COUNT - 1))) % LANE_COUNT;
   }
   const roll = Math.random();
-  const type = roll < 0.35 ? "roadblock" : (roll < 0.72 ? "barrier" : "cone");
-  const width = type === "roadblock" ? LANE_WIDTH - 14 : (type === "barrier" ? LANE_WIDTH - 30 : 30);
-  const height = type === "roadblock" ? 32 : (type === "barrier" ? 26 : 30);
+  const type = roll < 0.28 ? "mover" : (roll < 0.55 ? "roadblock" : (roll < 0.8 ? "barrier" : "cone"));
+  const width = type === "roadblock" ? LANE_WIDTH - 14 : (type === "cone" ? 30 : LANE_WIDTH - 30);
+  const height = type === "roadblock" ? 32 : (type === "cone" ? 30 : 26);
   obstacles.push({
     lane,
     type,
     x: ROAD_LEFT + lane * LANE_WIDTH + (LANE_WIDTH - width) / 2,
     y: yPos,
+    vx: type === "mover" ? (Math.random() > 0.5 ? 85 : -85) : 0,
     width,
     height,
     hit: false,
@@ -114,13 +136,16 @@ function addPopup(text, x, y, color) {
 function initCoolingZones() {
   coolingZones.length = 0;
   obstacles.length = 0;
+  trafficCars.length = 0;
   nitroItems.length = 0;
   popups.length = 0;
   spawnCoolingZone(-260);
   spawnCoolingZone(-920);
-  // Two-step rhythm: obstacles and nitro cells between boost and cool sections
+  // Two-step rhythm: obstacles, traffic, and nitro cells between boost and cool sections
   spawnObstacle(-480, coolingZones[0].lane);
   spawnObstacle(-700, coolingZones[1].lane);
+  spawnTrafficCar(-180);
+  spawnTrafficCar(-600);
   spawnNitroItem(-360, obstacles[0].lane);
   spawnNitroItem(-810, obstacles[1].lane);
 }
@@ -240,6 +265,8 @@ function startGame() {
   state.energyTarget = 5;
   state.score = 0;
   state.timeLeft = 60;
+  state.roadCondition = "DRY";
+  state.conditionTimer = 18;
   state.nitro = 100;
   state.heat = 0;
   state.overheated = false;
@@ -266,6 +293,19 @@ function update(dt) {
   const steeringLeft = keys.ArrowLeft || keys.KeyA;
   const steeringRight = keys.ArrowRight || keys.KeyD;
 
+  // Changing road conditions (DRY -> WET -> ICY) affect grip & braking
+  state.conditionTimer -= dt;
+  if (state.conditionTimer <= 0) {
+    const order = ["DRY", "WET", "ICY"];
+    const next = order[(order.indexOf(state.roadCondition) + 1) % order.length];
+    state.roadCondition = next;
+    state.conditionTimer = 16;
+    const msg = next === "DRY" ? "ROAD: DRY GRIP" : (next === "WET" ? "ROAD: WET (SLIPPERY)" : "ROAD: ICY (LOW GRIP)");
+    addPopup(msg, WIDTH / 2, player.y - 38, next === "ICY" ? "#80d8ff" : (next === "WET" ? "#4fc3f7" : "#a5d6a7"));
+  }
+
+  const grip = state.roadCondition === "ICY" ? 0.42 : (state.roadCondition === "WET" ? 0.68 : 1);
+
   // Progressive acceleration, crisp braking, and enforced speed limits (reduced when overheated)
   const maxSpeed = state.overheated
     ? state.overheatMaxSpeed
@@ -276,7 +316,7 @@ function update(dt) {
     const accel = baseAccel * (1 - 0.55 * speedRatio);
     state.speed = Math.min(maxSpeed, state.speed + accel * dt);
   } else if (braking) {
-    state.speed = Math.max(0, state.speed - 520 * dt);
+    state.speed = Math.max(0, state.speed - 520 * grip * dt);
   } else {
     // Natural rolling resistance / engine braking
     state.speed = Math.max(0, state.speed - (95 + state.speed * 0.25) * dt);
@@ -298,10 +338,10 @@ function update(dt) {
   const currentMaxSteer = player.maxSteerSpeed * Math.max(0.25, steerSensitivity);
 
   if (steerInput !== 0 && state.speed > 5) {
-    player.vx += steerInput * player.steerAccel * steerSensitivity * dt;
+    player.vx += steerInput * player.steerAccel * steerSensitivity * grip * dt;
     player.vx = Math.max(-currentMaxSteer, Math.min(currentMaxSteer, player.vx));
   } else {
-    player.vx *= Math.exp(-player.steerDamping * dt);
+    player.vx *= Math.exp(-player.steerDamping * grip * dt);
     if (Math.abs(player.vx) < 2) player.vx = 0;
   }
 
@@ -402,10 +442,17 @@ function update(dt) {
     }
   }
 
-  // Update static obstacles & check collision with player car
+  // Update static & moving obstacles & check collision with player car
   for (let i = obstacles.length - 1; i >= 0; i--) {
     const obs = obstacles[i];
     obs.y += scroll;
+    if (obs.type === "mover") {
+      obs.x += obs.vx * dt;
+      if (obs.x < ROAD_LEFT + 8 || obs.x + obs.width > ROAD_RIGHT - 8) {
+        obs.vx *= -1;
+        obs.x = Math.max(ROAD_LEFT + 8, Math.min(ROAD_RIGHT - obs.width - 8, obs.x));
+      }
+    }
 
     const overlapsX = player.x + player.width - 4 > obs.x && player.x + 4 < obs.x + obs.width;
     const overlapsY = player.y + player.height - 6 > obs.y && player.y + 6 < obs.y + obs.height;
@@ -433,6 +480,38 @@ function update(dt) {
       obstacles.splice(i, 1);
       const nextCoolLane = coolingZones.length > 0 ? coolingZones[0].lane : -1;
       spawnObstacle(-260 - Math.random() * 240, nextCoolLane);
+    }
+  }
+
+  // Update moving traffic cars & check collision with player car
+  for (let i = trafficCars.length - 1; i >= 0; i--) {
+    const car = trafficCars[i];
+    car.y += (state.speed - car.speed) * dt;
+
+    const overlapsX = player.x + player.width - 4 > car.x && player.x + 4 < car.x + car.width;
+    const overlapsY = player.y + player.height - 6 > car.y && player.y + 6 < car.y + car.height;
+    if (!car.hit && overlapsX && overlapsY) {
+      car.hit = true;
+      state.speed = Math.max(70, state.speed * 0.4);
+      state.score = Math.max(0, state.score - 75);
+      addPopup("TRAFFIC HIT! -75", player.x + player.width / 2, player.y - 12, "#ff5252");
+      for (let s = 0; s < 10; s++) {
+        particles.push({
+          x: car.x + car.width / 2,
+          y: car.y + car.height / 2,
+          vx: (Math.random() - 0.5) * 190,
+          vy: (Math.random() - 0.5) * 150,
+          life: 0.35,
+          maxLife: 0.35,
+          size: 3 + Math.random() * 3,
+          color: Math.random() > 0.5 ? "#ffeb3b" : "#ff5252",
+        });
+      }
+    }
+
+    if (car.y > HEIGHT + 120 || car.y < -1000) {
+      trafficCars.splice(i, 1);
+      spawnTrafficCar(-220 - Math.random() * 380);
     }
   }
 
@@ -1053,7 +1132,20 @@ function drawObstacles() {
     ctx.save();
     ctx.globalAlpha = obs.hit ? 0.45 : 1;
 
-    if (obs.type === "roadblock") {
+    if (obs.type === "mover") {
+      // Moving hazard slider with cyan/amber warning stripes
+      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+      ctx.fillRect(obs.x + 3, obs.y + 5, obs.width, obs.height);
+
+      ctx.fillStyle = "#ff1744";
+      ctx.beginPath();
+      ctx.roundRect(obs.x, obs.y, obs.width, obs.height, 6);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(obs.x + 10, obs.y + 7, obs.width - 20, 4);
+      ctx.fillRect(obs.x + 10, obs.y + 15, obs.width - 20, 4);
+    } else if (obs.type === "roadblock") {
       // Heavy yellow/black striped roadblock with blinking beacons
       ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
       ctx.fillRect(obs.x + 3, obs.y + 6, obs.width, obs.height);
@@ -1213,6 +1305,90 @@ function drawPopups() {
   }
 }
 
+function drawTrafficCars() {
+  for (const car of trafficCars) {
+    ctx.save();
+    ctx.globalAlpha = car.hit ? 0.55 : 1;
+
+    // Shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.beginPath();
+    ctx.roundRect(car.x + 4, car.y + 6, car.width, car.height, 9);
+    ctx.fill();
+
+    // Wheels
+    ctx.fillStyle = "#0e1116";
+    ctx.fillRect(car.x - 3, car.y + 12, 5, 14);
+    ctx.fillRect(car.x + car.width - 2, car.y + 12, 5, 14);
+    ctx.fillRect(car.x - 3, car.y + car.height - 26, 5, 14);
+    ctx.fillRect(car.x + car.width - 2, car.y + car.height - 26, 5, 14);
+
+    // Body
+    ctx.fillStyle = car.color;
+    ctx.beginPath();
+    ctx.roundRect(car.x, car.y, car.width, car.height, 10);
+    ctx.fill();
+
+    // Windows
+    ctx.fillStyle = "#111b27";
+    ctx.beginPath();
+    ctx.roundRect(car.x + 6, car.y + 16, car.width - 12, 16, 4);
+    ctx.roundRect(car.x + 7, car.y + car.height - 24, car.width - 14, 11, 3);
+    ctx.fill();
+
+    // Taillights
+    ctx.fillStyle = "#ff1744";
+    ctx.fillRect(car.x + 6, car.y + car.height - 3, 8, 3);
+    ctx.fillRect(car.x + car.width - 14, car.y + car.height - 3, 8, 3);
+
+    ctx.restore();
+  }
+}
+
+function drawRoadConditionOverlay() {
+  if (state.roadCondition === "DRY") return;
+
+  ctx.save();
+  if (state.roadCondition === "WET") {
+    ctx.fillStyle = "rgba(41, 182, 246, 0.08)";
+    ctx.fillRect(ROAD_LEFT, 0, ROAD_WIDTH, HEIGHT);
+    ctx.strokeStyle = "rgba(179, 229, 252, 0.25)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 16; i++) {
+      const rx = ROAD_LEFT + Math.random() * ROAD_WIDTH;
+      const ry = Math.random() * HEIGHT;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 2, ry + 16);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = "rgba(128, 216, 255, 0.14)";
+    ctx.fillRect(ROAD_LEFT, 0, ROAD_WIDTH, HEIGHT);
+  }
+  ctx.restore();
+}
+
+function drawConditionBadge() {
+  if (!state.running) return;
+  const label = `ROAD: ${state.roadCondition}`;
+  const color = state.roadCondition === "ICY"
+    ? "rgba(0, 145, 234, 0.85)"
+    : (state.roadCondition === "WET" ? "rgba(2, 136, 209, 0.8)" : "rgba(46, 125, 50, 0.8)");
+
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(12, 12, 92, 22, 6);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 10px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, 58, 23);
+  ctx.restore();
+}
+
 function render() {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
@@ -1220,14 +1396,17 @@ function render() {
     ctx.translate((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3);
   }
   drawRoad();
+  drawRoadConditionOverlay();
   drawCoolingZones();
   drawNitroItems();
   drawObstacles();
+  drawTrafficCars();
   drawParticles();
   drawCar(player);
   drawScenery();
   drawStartGantry();
   drawSpeedLines();
+  drawConditionBadge();
   drawTwoStepIndicator();
   drawPopups();
   ctx.restore();
