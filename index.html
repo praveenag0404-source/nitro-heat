@@ -9,26 +9,44 @@
 <body>
   <main class="game-wrapper">
     <header class="game-header">
-      <h1 class="game-title">NITRO <span>HEAT</span></h1>
-      <div class="hud">
-        <div class="hud-item">
-          <span class="hud-label">SPEED</span>
-          <span class="hud-value" id="speedDisplay">0 <small>KM/H</small></span>
+      <div class="hud-row">
+        <h1 class="game-title">NITRO <span>HEAT</span></h1>
+        <div class="hud-stats">
+          <div class="hud-item">
+            <span class="hud-label">LVL</span>
+            <span class="hud-value" id="levelDisplay">1</span>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">SCORE</span>
+            <span class="hud-value" id="scoreDisplay">0</span>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">TIME</span>
+            <span class="hud-value" id="timeDisplay">60.0<small>s</small></span>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">SPEED</span>
+            <span class="hud-value" id="speedDisplay">0 <small>KM/H</small></span>
+          </div>
         </div>
-        <div class="hud-item">
-          <span class="hud-label">DIST</span>
-          <span class="hud-value" id="distanceDisplay">0 <small>M</small></span>
-        </div>
-        <div class="hud-item nitro-box">
-          <span class="hud-label">NITRO</span>
+      </div>
+      <div class="hud-row hud-meters">
+        <div class="hud-item meter-box">
+          <span class="hud-label">NITRO <span id="nitroPercent">100%</span></span>
           <div class="nitro-bar">
             <div class="nitro-fill" id="nitroFill"></div>
           </div>
         </div>
-        <div class="hud-item heat-box">
+        <div class="hud-item meter-box">
           <span class="hud-label">HEAT <span id="heatPercent">0%</span></span>
           <div class="heat-bar" id="heatBar">
             <div class="heat-fill" id="heatFill"></div>
+          </div>
+        </div>
+        <div class="hud-item meter-box progress-box">
+          <span class="hud-label">PROGRESS <span id="progressPercent">0%</span></span>
+          <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
           </div>
         </div>
       </div>

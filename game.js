@@ -2,11 +2,16 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
 const speedDisplay = document.getElementById("speedDisplay");
-const distanceDisplay = document.getElementById("distanceDisplay");
+const levelDisplay = document.getElementById("levelDisplay");
+const scoreDisplay = document.getElementById("scoreDisplay");
+const timeDisplay = document.getElementById("timeDisplay");
 const nitroFill = document.getElementById("nitroFill");
+const nitroPercent = document.getElementById("nitroPercent");
 const heatFill = document.getElementById("heatFill");
 const heatBar = document.getElementById("heatBar");
 const heatPercent = document.getElementById("heatPercent");
+const progressFill = document.getElementById("progressFill");
+const progressPercent = document.getElementById("progressPercent");
 const overheatBanner = document.getElementById("overheatBanner");
 const startOverlay = document.getElementById("startOverlay");
 const startBtn = document.getElementById("startBtn");
@@ -30,6 +35,10 @@ const state = {
   nitroMaxSpeed: 680,
   overheatMaxSpeed: 230,
   distance: 0,
+  level: 1,
+  levelDistance: 400,
+  score: 0,
+  timeLeft: 60,
   roadOffset: 0,
   gantryY: 160,
   nitro: 100,
@@ -169,6 +178,10 @@ function startGame() {
   state.running = true;
   state.speed = 180;
   state.distance = 0;
+  state.level = 1;
+  state.levelDistance = 400;
+  state.score = 0;
+  state.timeLeft = 60;
   state.nitro = 100;
   state.heat = 0;
   state.overheated = false;
@@ -387,16 +400,43 @@ function update(dt) {
     }
   }
 
+  // Update timer, score, and level progress
+  state.timeLeft = Math.max(0, state.timeLeft - dt);
+  state.score += (state.speed * dt) / 8 + (state.usingNitro ? 20 * dt : 0);
+
+  if (state.distance >= state.levelDistance) {
+    state.level += 1;
+    state.distance = 0;
+    state.levelDistance = Math.round(state.levelDistance * 1.2);
+    state.timeLeft += 25;
+    state.score += 500;
+  }
+
+  const progress = Math.min(100, (state.distance / state.levelDistance) * 100);
+
   // Update HUD
+  levelDisplay.textContent = `${state.level}`;
+  scoreDisplay.textContent = `${Math.floor(state.score)}`;
+  timeDisplay.innerHTML = `${state.timeLeft.toFixed(1)}<small>s</small>`;
   speedDisplay.innerHTML = `${Math.round(state.speed * 0.4)} <small>KM/H</small>`;
-  distanceDisplay.innerHTML = `${Math.floor(state.distance)} <small>M</small>`;
   nitroFill.style.width = `${state.nitro}%`;
+  nitroPercent.textContent = `${Math.round(state.nitro)}%`;
   heatFill.style.width = `${state.heat}%`;
   heatPercent.textContent = `${Math.round(state.heat)}%`;
+  progressFill.style.width = `${progress}%`;
+  progressPercent.textContent = `${Math.floor(progress)}%`;
   heatBar.classList.toggle("hot", state.heat >= 70 && !state.overheated && !state.inCoolingZone);
   heatBar.classList.toggle("overheat", state.overheated);
   heatBar.classList.toggle("cooling", state.inCoolingZone && state.heat > 0);
   overheatBanner.classList.toggle("hidden", !state.overheated);
+
+  if (state.timeLeft <= 0) {
+    state.running = false;
+    overheatBanner.classList.add("hidden");
+    startOverlay.querySelector("h2").textContent = "TIME'S UP!";
+    startBtn.textContent = "PLAY AGAIN";
+    startOverlay.classList.remove("hidden");
+  }
 }
 
 function drawBackground() {
