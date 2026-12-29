@@ -73,9 +73,11 @@ function spawnTrafficCar(yPos) {
     lane,
     x: ROAD_LEFT + lane * LANE_WIDTH + (LANE_WIDTH - width) / 2,
     y: yPos,
+    targetX: ROAD_LEFT + lane * LANE_WIDTH + (LANE_WIDTH - width) / 2,
+    laneTimer: 1.5 + Math.random() * 2.5,
     width,
     height,
-    speed: 110 + Math.random() * 110,
+    speed: 110 + Math.random() * 140,
     color: TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)],
     hit: false,
   });
@@ -146,7 +148,8 @@ function initCoolingZones() {
   spawnObstacle(-480, coolingZones[0].lane);
   spawnObstacle(-700, coolingZones[1].lane);
   spawnTrafficCar(-180);
-  spawnTrafficCar(-600);
+  spawnTrafficCar(-520);
+  spawnTrafficCar(-860);
   spawnNitroItem(-360, obstacles[0].lane);
   spawnNitroItem(-810, obstacles[1].lane);
 }
@@ -488,10 +491,17 @@ function update(dt) {
     }
   }
 
-  // Update moving traffic cars & check collision with player car
+  // Update moving rival/traffic cars with unpredictable lane changes & check collision
   for (let i = trafficCars.length - 1; i >= 0; i--) {
     const car = trafficCars[i];
     car.y += (state.speed - car.speed) * dt;
+    car.laneTimer -= dt;
+    if (car.laneTimer <= 0) {
+      car.laneTimer = 2 + Math.random() * 2.5;
+      const newLane = Math.floor(Math.random() * LANE_COUNT);
+      car.targetX = ROAD_LEFT + newLane * LANE_WIDTH + (LANE_WIDTH - car.width) / 2;
+    }
+    car.x += (car.targetX - car.x) * Math.min(1, 3.2 * dt);
 
     const overlapsX = player.x + player.width - 4 > car.x && player.x + 4 < car.x + car.width;
     const overlapsY = player.y + player.height - 6 > car.y && player.y + 6 < car.y + car.height;
