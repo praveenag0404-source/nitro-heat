@@ -56,7 +56,17 @@ const state = {
   lastTime: 0,
 };
 
-// Designated cooling zones, static/moving obstacles, traffic & collectible nitro cells
+// Shared AABB collision helper with optional forgiveness padding
+function rectsOverlap(a, b, padA = 0, padB = 0) {
+  return (
+    a.x + a.width - padA > b.x + padB &&
+    a.x + padA < b.x + b.width - padB &&
+    a.y + a.height - padA > b.y + padB &&
+    a.y + padA < b.y + b.height - padB
+  );
+}
+
+// Spawn cooling zone, static/moving obstacles, traffic & collectible nitro cells
 const coolingZones = [];
 const obstacles = [];
 const trafficCars = [];
@@ -683,6 +693,27 @@ function update(dt) {
   const relDist = rival.distance - state.distance;
   const desiredRivalY = player.y - relDist * 4.5;
   rival.y += (desiredRivalY - rival.y) * Math.min(1, 5 * dt);
+
+  // Accurate collision between player car and advanced AI rival racer
+  if (rectsOverlap(player, rival, 4, 4)) {
+    const pushDir = player.x + player.width / 2 < rival.x + rival.width / 2 ? -1 : 1;
+    player.vx = pushDir * 190;
+    player.x += pushDir * 6;
+    state.speed = Math.max(90, state.speed * 0.85);
+    addPopup("RIVAL BUMP!", player.x + player.width / 2, player.y - 10, "#ffd740");
+    for (let s = 0; s < 6; s++) {
+      particles.push({
+        x: (player.x + player.width / 2 + rival.x + rival.width / 2) / 2,
+        y: (player.y + player.height / 2 + rival.y + rival.height / 2) / 2,
+        vx: (Math.random() - 0.5) * 160,
+        vy: (Math.random() - 0.5) * 120,
+        life: 0.28,
+        maxLife: 0.28,
+        size: 3,
+        color: "#ffd740",
+      });
+    }
+  }
 
   // Advance level only when BOTH objectives (energy targets + checkpoint) are met
   const progressPct = Math.min(100, (state.distance / state.levelDistance) * 100);
