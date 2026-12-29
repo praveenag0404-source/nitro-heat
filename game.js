@@ -280,7 +280,72 @@ function bindEvents() {
   startBtn.addEventListener("click", startGame);
 }
 
+// Lightweight Web Audio synthesizer (no external files required)
+const audio = {
+  ctx: null,
+  engineOsc: null,
+  engineGain: null,
+  init() {
+    if (this.ctx) {
+      if (this.ctx.state === "suspended") this.ctx.resume();
+      return;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    this.ctx = new AudioCtx();
+    this.engineOsc = this.ctx.createOscillator();
+    this.engineGain = this.ctx.createGain();
+    this.engineOsc.type = "sawtooth";
+    this.engineOsc.frequency.value = 60;
+    this.engineGain.gain.value = 0;
+    this.engineOsc.connect(this.engineGain);
+    this.engineGain.connect(this.ctx.destination);
+    this.engineOsc.start();
+  },
+  updateEngine(speed, usingNitro, running) {
+    if (!this.ctx || !this.engineOsc) return;
+    if (!running) {
+      this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+      return;
+    }
+    const freq = 55 + speed * 0.22 + (usingNitro ? 55 : 0);
+    this.engineOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.05);
+    this.engineGain.gain.setTargetAtTime(usingNitro ? 0.06 : 0.032, this.ctx.currentTime, 0.05);
+  },
+  playTone(freq, duration, type = "square", volume = 0.08) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + duration);
+  },
+  playCollision() {
+    this.playTone(110, 0.16, "sawtooth", 0.12);
+    this.playTone(75, 0.22, "triangle", 0.1);
+  },
+  playNitroStart() {
+    this.playTone(320, 0.12, "sine", 0.07);
+    this.playTone(540, 0.18, "sine", 0.06);
+  },
+  playOverheat() {
+    this.playTone(880, 0.12, "square", 0.07);
+    setTimeout(() => this.playTone(660, 0.14, "square", 0.07), 130);
+  },
+  playVictory() {
+    [523, 659, 784, 1046].forEach((f, i) => {
+      setTimeout(() => this.playTone(f, 0.25, "triangle", 0.09), i * 110);
+    });
+  },
+};
+
 function startGame() {
+  audio.init();
   state.running = true;
   state.speed = 180;
   state.distance = 0;
@@ -495,6 +560,7 @@ function update(dt) {
     if (!obs.hit && overlapsX && overlapsY) {
       obs.hit = true;
       state.cleanTimer = 0;
+      audio.playCollision();
       state.speed = Math.max(80, state.speed * 0.45);
       state.score = Math.max(0, state.score - 50);
       addPopup("CRASH! -50", player.x + player.width / 2, player.y - 10, "#ff5252");
@@ -538,6 +604,7 @@ function update(dt) {
     if (!car.hit && overlapsX && overlapsY) {
       car.hit = true;
       state.cleanTimer = 0;
+      audio.playCollision();
       state.speed = Math.max(70, state.speed * 0.4);
       state.score = Math.max(0, state.score - 75);
       addPopup("TRAFFIC HIT! -75", player.x + player.width / 2, player.y - 12, "#ff5252");
@@ -608,9 +675,11 @@ function update(dt) {
 
   // Nitro & automatic engine cooling (boosted inside cooling zones)
   const nitroBar = nitroFill.parentElement;
+  const wasUsingNitro = state.usingNitro;
   const wantsNitro = keys.Space && state.speed > 50 && !state.overheated;
   if (wantsNitro && (state.usingNitro ? state.nitro > 0 : state.nitro >= 15)) {
     state.usingNitro = true;
+    if (!wasUsingNitro) audio.playNitroStart();
     state.nitro = Math.max(0, state.nitro - 40 * dt);
     const baseHeatGain = 36 + (state.level - 1) * 8;
     const heatGain = state.inCoolingZone ? Math.max(14, baseHeatGain * 0.45) : baseHeatGain;
@@ -618,6 +687,7 @@ function update(dt) {
     if (state.heat >= 100) {
       state.overheated = true;
       state.usingNitro = false;
+      audio.playOverheat();
     }
   } else {
     state.usingNitro = false;
@@ -744,6 +814,8 @@ function update(dt) {
   if (checkpointReached && energyDone) {
     if (state.level >= 5) {
       state.running = false;
+      audio.updateEngine(0, false, false);
+      audio.playVictory();
       state.score += 1500;
       overheatBanner.classList.add("hidden");
       startOverlay.querySelector("h2").textContent = "🏆 CHAMPIONSHIP COMPLETE!";
@@ -773,6 +845,9 @@ function update(dt) {
   }
 
   const progress = Math.min(100, (state.distance / state.levelDistance) * 100);
+
+  // Update engine hum pitch with speed & nitro
+  audio.updateEngine(state.speed, state.usingNitro, state.running);
 
   // Update HUD
   levelDisplay.textContent = `${state.level}`;
