@@ -49,13 +49,15 @@ const state = {
   lastTime: 0,
 };
 
-// Designated cooling zones on the track
+// Designated cooling zones & static obstacles on the track
 const coolingZones = [];
+const obstacles = [];
 
 function spawnCoolingZone(yPos) {
   const lane = Math.floor(Math.random() * LANE_COUNT);
   const padWidth = LANE_WIDTH - 20;
   coolingZones.push({
+    lane,
     x: ROAD_LEFT + lane * LANE_WIDTH + 10,
     y: yPos,
     width: padWidth,
@@ -63,10 +65,33 @@ function spawnCoolingZone(yPos) {
   });
 }
 
+function spawnObstacle(yPos, avoidLane = -1) {
+  let lane = Math.floor(Math.random() * LANE_COUNT);
+  if (lane === avoidLane) {
+    lane = (lane + 1 + Math.floor(Math.random() * (LANE_COUNT - 1))) % LANE_COUNT;
+  }
+  const type = Math.random() > 0.45 ? "barrier" : "cone";
+  const width = type === "barrier" ? LANE_WIDTH - 30 : 30;
+  const height = type === "barrier" ? 26 : 30;
+  obstacles.push({
+    lane,
+    type,
+    x: ROAD_LEFT + lane * LANE_WIDTH + (LANE_WIDTH - width) / 2,
+    y: yPos,
+    width,
+    height,
+    hit: false,
+  });
+}
+
 function initCoolingZones() {
   coolingZones.length = 0;
+  obstacles.length = 0;
   spawnCoolingZone(-260);
   spawnCoolingZone(-920);
+  // Two-step rhythm: obstacles between boost and cool sections
+  spawnObstacle(-480, coolingZones[0].lane);
+  spawnObstacle(-700, coolingZones[1].lane);
 }
 
 // Decorative scenery items on left & right verges
@@ -341,6 +366,39 @@ function update(dt) {
     if (zone.y > HEIGHT + 40) {
       coolingZones.splice(i, 1);
       spawnCoolingZone(-620 - Math.random() * 260);
+    }
+  }
+
+  // Update static obstacles & check collision with player car
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const obs = obstacles[i];
+    obs.y += scroll;
+
+    const overlapsX = player.x + player.width - 4 > obs.x && player.x + 4 < obs.x + obs.width;
+    const overlapsY = player.y + player.height - 6 > obs.y && player.y + 6 < obs.y + obs.height;
+    if (!obs.hit && overlapsX && overlapsY) {
+      obs.hit = true;
+      state.speed = Math.max(80, state.speed * 0.45);
+      state.score = Math.max(0, state.score - 50);
+      // Impact sparks
+      for (let s = 0; s < 10; s++) {
+        particles.push({
+          x: obs.x + obs.width / 2,
+          y: obs.y + obs.height / 2,
+          vx: (Math.random() - 0.5) * 180,
+          vy: (Math.random() - 0.5) * 140,
+          life: 0.35,
+          maxLife: 0.35,
+          size: 3 + Math.random() * 3,
+          color: Math.random() > 0.5 ? "#ffeb3b" : "#ff5722",
+        });
+      }
+    }
+
+    if (obs.y > HEIGHT + 50) {
+      obstacles.splice(i, 1);
+      const nextCoolLane = coolingZones.length > 0 ? coolingZones[0].lane : -1;
+      spawnObstacle(-260 - Math.random() * 240, nextCoolLane);
     }
   }
 
@@ -900,6 +958,91 @@ function drawCoolingZones() {
   }
 }
 
+function drawObstacles() {
+  for (const obs of obstacles) {
+    ctx.save();
+    ctx.globalAlpha = obs.hit ? 0.45 : 1;
+
+    if (obs.type === "barrier") {
+      // Shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillRect(obs.x + 3, obs.y + 5, obs.width, obs.height);
+
+      // Orange & white striped road barrier
+      ctx.fillStyle = "#ff5722";
+      ctx.beginPath();
+      ctx.roundRect(obs.x, obs.y, obs.width, obs.height, 4);
+      ctx.fill();
+
+      ctx.fillStyle = "#f8fafc";
+      const stripeW = 12;
+      for (let x = obs.x + 8; x < obs.x + obs.width - 8; x += stripeW * 2) {
+        ctx.fillRect(x, obs.y + 3, Math.min(stripeW, obs.x + obs.width - x - 4), obs.height - 6);
+      }
+
+      ctx.strokeStyle = "#1f2937";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
+    } else {
+      // Traffic cone
+      const cx = obs.x + obs.width / 2;
+      const cy = obs.y + obs.height / 2;
+
+      ctx.fillStyle = "#1f2937";
+      ctx.beginPath();
+      ctx.roundRect(obs.x + 2, obs.y + 2, obs.width - 4, obs.height - 4, 4);
+      ctx.fill();
+
+      ctx.fillStyle = "#ff6d00";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ff6d00";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawTwoStepIndicator() {
+  if (!state.running) return;
+  const label = state.overheated
+    ? "STEP 2: COOL DOWN"
+    : (state.inCoolingZone
+      ? "STEP 2: COOLING"
+      : (state.heat >= 70 ? "STEP 2: SEEK COOL ZONE" : "STEP 1: BOOST (SPACE)"));
+  const bg = state.inCoolingZone
+    ? "rgba(0, 150, 199, 0.85)"
+    : (state.heat >= 70 ? "rgba(213, 0, 0, 0.85)" : "rgba(255, 87, 34, 0.82)");
+
+  ctx.save();
+  ctx.font = "800 11px 'Segoe UI', sans-serif";
+  const textW = ctx.measureText(label).width;
+  const boxW = textW + 22;
+  const x = (WIDTH - boxW) / 2;
+  const y = HEIGHT - 34;
+
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.roundRect(x, y, boxW, 22, 999);
+  ctx.fill();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, WIDTH / 2, y + 11);
+  ctx.restore();
+}
+
 function render() {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
@@ -908,11 +1051,13 @@ function render() {
   }
   drawRoad();
   drawCoolingZones();
+  drawObstacles();
   drawParticles();
   drawCar(player);
   drawScenery();
   drawStartGantry();
   drawSpeedLines();
+  drawTwoStepIndicator();
   ctx.restore();
 }
 
