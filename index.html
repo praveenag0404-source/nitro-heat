@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nitro Heat — Racing Game</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-wrapper">
+    <header class="game-header">
+      <h1 class="game-title">NITRO <span>HEAT</span></h1>
+      <div class="hud">
+        <div class="hud-item">
+          <span class="hud-label">SPEED</span>
+          <span class="hud-value" id="speedDisplay">0 <small>KM/H</small></span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">DIST</span>
+          <span class="hud-value" id="distanceDisplay">0 <small>M</small></span>
+        </div>
+        <div class="hud-item nitro-box">
+          <span class="hud-label">NITRO</span>
+          <div class="nitro-bar">
+            <div class="nitro-fill" id="nitroFill"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <section class="canvas-container">
+      <canvas id="gameCanvas" width="480" height="720"></canvas>
+
+      <div class="overlay" id="startOverlay">
+        <h2>READY TO RACE?</h2>
+        <p class="controls-hint">
+          <span>↑ / ↓</span> Accelerate &amp; Brake &nbsp;·&nbsp;
+          <span>← / →</span> Steer &nbsp;·&nbsp;
+          <span>SPACE</span> Nitro
+        </p>
+        <button id="startBtn" type="button">START RACE</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
