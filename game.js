@@ -163,13 +163,17 @@ function update(dt) {
   const steeringLeft = keys.ArrowLeft || keys.KeyA;
   const steeringRight = keys.ArrowRight || keys.KeyD;
 
-  // Nitro logic
-  state.usingNitro = keys.Space && state.nitro > 0 && state.speed > 50;
-  if (state.usingNitro) {
-    state.nitro = Math.max(0, state.nitro - 38 * dt);
+  // Nitro logic: requires a minimum reserve to engage, drains while active, recharges when idle
+  const nitroBar = nitroFill.parentElement;
+  const wantsNitro = keys.Space && state.speed > 50;
+  if (wantsNitro && (state.usingNitro ? state.nitro > 0 : state.nitro >= 15)) {
+    state.usingNitro = true;
+    state.nitro = Math.max(0, state.nitro - 40 * dt);
   } else {
+    state.usingNitro = false;
     state.nitro = Math.min(100, state.nitro + 12 * dt);
   }
+  nitroBar.classList.toggle("active", state.usingNitro);
 
   // Progressive acceleration, crisp braking, and enforced speed limits
   const maxSpeed = state.usingNitro ? state.nitroMaxSpeed : state.baseMaxSpeed;
@@ -709,13 +713,38 @@ function drawCar(car) {
   ctx.restore();
 }
 
+function drawSpeedLines() {
+  if (!state.usingNitro || !state.running) return;
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 240, 180, 0.28)";
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 8; i++) {
+    const x = i < 4
+      ? 12 + Math.random() * (ROAD_LEFT - 18)
+      : ROAD_RIGHT + 6 + Math.random() * (WIDTH - ROAD_RIGHT - 18);
+    const y = Math.random() * HEIGHT;
+    const len = 35 + Math.random() * 55;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y + len);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function render() {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
+  ctx.save();
+  if (state.usingNitro && state.running) {
+    ctx.translate((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3);
+  }
   drawRoad();
   drawParticles();
   drawCar(player);
   drawScenery();
   drawStartGantry();
+  drawSpeedLines();
+  ctx.restore();
 }
 
 function gameLoop(timestamp) {
