@@ -52,6 +52,33 @@ body {
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
+.hud-objectives {
+  justify-content: center;
+  gap: 10px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.objective-chip {
+  flex: 1;
+  text-align: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #cfd8e3;
+  font-variant-numeric: tabular-nums;
+}
+
+.objective-chip.done {
+  background: rgba(46, 125, 50, 0.28);
+  border-color: #66bb6a;
+  color: #c8e6c9;
+}
+
 .meter-box {
   flex: 1;
   align-items: stretch;

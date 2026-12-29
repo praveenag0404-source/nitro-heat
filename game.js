@@ -12,6 +12,8 @@ const heatBar = document.getElementById("heatBar");
 const heatPercent = document.getElementById("heatPercent");
 const progressFill = document.getElementById("progressFill");
 const progressPercent = document.getElementById("progressPercent");
+const objEnergy = document.getElementById("objEnergy");
+const objCheckpoint = document.getElementById("objCheckpoint");
 const overheatBanner = document.getElementById("overheatBanner");
 const startOverlay = document.getElementById("startOverlay");
 const startBtn = document.getElementById("startBtn");
@@ -37,6 +39,8 @@ const state = {
   distance: 0,
   level: 1,
   levelDistance: 400,
+  energyCollected: 0,
+  energyTarget: 5,
   score: 0,
   timeLeft: 60,
   roadOffset: 0,
@@ -232,6 +236,8 @@ function startGame() {
   state.distance = 0;
   state.level = 1;
   state.levelDistance = 400;
+  state.energyCollected = 0;
+  state.energyTarget = 5;
   state.score = 0;
   state.timeLeft = 60;
   state.nitro = 100;
@@ -442,6 +448,7 @@ function update(dt) {
       item.collected = true;
       state.nitro = Math.min(100, state.nitro + 30);
       state.score += 100;
+      state.energyCollected += 1;
       addPopup("+30 NITRO", item.x + item.size / 2, item.y, "#ffeb3b");
       for (let s = 0; s < 8; s++) {
         particles.push({
@@ -534,12 +541,19 @@ function update(dt) {
   state.timeLeft = Math.max(0, state.timeLeft - dt);
   state.score += (state.speed * dt) / 8 + (state.usingNitro ? 20 * dt : 0);
 
-  if (state.distance >= state.levelDistance) {
+  // Advance level only when BOTH objectives (energy targets + checkpoint) are met
+  const checkpointReached = state.distance >= state.levelDistance;
+  const energyDone = state.energyCollected >= state.energyTarget;
+
+  if (checkpointReached && energyDone) {
     state.level += 1;
     state.distance = 0;
     state.levelDistance = Math.round(state.levelDistance * 1.2);
+    state.energyCollected = 0;
+    state.energyTarget += 1;
     state.timeLeft += 25;
     state.score += 500;
+    addPopup(`LEVEL ${state.level}! +500`, WIDTH / 2, player.y - 24, "#00e5ff");
   }
 
   const progress = Math.min(100, (state.distance / state.levelDistance) * 100);
@@ -555,6 +569,10 @@ function update(dt) {
   heatPercent.textContent = `${Math.round(state.heat)}%`;
   progressFill.style.width = `${progress}%`;
   progressPercent.textContent = `${Math.floor(progress)}%`;
+  objEnergy.textContent = `⚡ ENERGY: ${state.energyCollected} / ${state.energyTarget}`;
+  objEnergy.classList.toggle("done", energyDone);
+  objCheckpoint.textContent = `🏁 CHECKPOINT: ${Math.floor(progress)}%`;
+  objCheckpoint.classList.toggle("done", checkpointReached);
   heatBar.classList.toggle("hot", state.heat >= 70 && !state.overheated && !state.inCoolingZone);
   heatBar.classList.toggle("overheat", state.overheated);
   heatBar.classList.toggle("cooling", state.inCoolingZone && state.heat > 0);
