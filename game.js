@@ -7,6 +7,7 @@ const nitroFill = document.getElementById("nitroFill");
 const heatFill = document.getElementById("heatFill");
 const heatBar = document.getElementById("heatBar");
 const heatPercent = document.getElementById("heatPercent");
+const overheatBanner = document.getElementById("overheatBanner");
 const startOverlay = document.getElementById("startOverlay");
 const startBtn = document.getElementById("startBtn");
 
@@ -27,6 +28,7 @@ const state = {
   speed: 0,
   baseMaxSpeed: 420,
   nitroMaxSpeed: 680,
+  overheatMaxSpeed: 230,
   distance: 0,
   roadOffset: 0,
   gantryY: 160,
@@ -193,8 +195,10 @@ function update(dt) {
   const steeringLeft = keys.ArrowLeft || keys.KeyA;
   const steeringRight = keys.ArrowRight || keys.KeyD;
 
-  // Progressive acceleration, crisp braking, and enforced speed limits
-  const maxSpeed = state.usingNitro ? state.nitroMaxSpeed : state.baseMaxSpeed;
+  // Progressive acceleration, crisp braking, and enforced speed limits (reduced when overheated)
+  const maxSpeed = state.overheated
+    ? state.overheatMaxSpeed
+    : (state.usingNitro ? state.nitroMaxSpeed : state.baseMaxSpeed);
   if (accelerating || state.usingNitro) {
     const speedRatio = Math.min(1, state.speed / maxSpeed);
     const baseAccel = state.usingNitro ? 580 : 340;
@@ -207,8 +211,10 @@ function update(dt) {
     state.speed = Math.max(0, state.speed - (95 + state.speed * 0.25) * dt);
   }
 
-  // Smoothly clamp back to base speed limit when nitro ends
-  if (!state.usingNitro && state.speed > state.baseMaxSpeed) {
+  // Smoothly reduce speed when overheated or when nitro ends
+  if (state.overheated && state.speed > state.overheatMaxSpeed) {
+    state.speed = Math.max(state.overheatMaxSpeed, state.speed - 360 * dt);
+  } else if (!state.usingNitro && state.speed > state.baseMaxSpeed) {
     state.speed = Math.max(state.baseMaxSpeed, state.speed - 280 * dt);
   }
 
@@ -390,6 +396,7 @@ function update(dt) {
   heatBar.classList.toggle("hot", state.heat >= 70 && !state.overheated && !state.inCoolingZone);
   heatBar.classList.toggle("overheat", state.overheated);
   heatBar.classList.toggle("cooling", state.inCoolingZone && state.heat > 0);
+  overheatBanner.classList.toggle("hidden", !state.overheated);
 }
 
 function drawBackground() {
