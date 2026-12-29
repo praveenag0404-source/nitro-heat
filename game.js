@@ -49,9 +49,11 @@ const state = {
   lastTime: 0,
 };
 
-// Designated cooling zones & static obstacles on the track
+// Designated cooling zones, static obstacles & collectible nitro cells
 const coolingZones = [];
 const obstacles = [];
+const nitroItems = [];
+const popups = [];
 
 function spawnCoolingZone(yPos) {
   const lane = Math.floor(Math.random() * LANE_COUNT);
@@ -70,9 +72,10 @@ function spawnObstacle(yPos, avoidLane = -1) {
   if (lane === avoidLane) {
     lane = (lane + 1 + Math.floor(Math.random() * (LANE_COUNT - 1))) % LANE_COUNT;
   }
-  const type = Math.random() > 0.45 ? "barrier" : "cone";
-  const width = type === "barrier" ? LANE_WIDTH - 30 : 30;
-  const height = type === "barrier" ? 26 : 30;
+  const roll = Math.random();
+  const type = roll < 0.35 ? "roadblock" : (roll < 0.72 ? "barrier" : "cone");
+  const width = type === "roadblock" ? LANE_WIDTH - 14 : (type === "barrier" ? LANE_WIDTH - 30 : 30);
+  const height = type === "roadblock" ? 32 : (type === "barrier" ? 26 : 30);
   obstacles.push({
     lane,
     type,
@@ -84,14 +87,38 @@ function spawnObstacle(yPos, avoidLane = -1) {
   });
 }
 
+function spawnNitroItem(yPos, avoidLane = -1) {
+  let lane = Math.floor(Math.random() * LANE_COUNT);
+  if (lane === avoidLane) {
+    lane = (lane + 1) % LANE_COUNT;
+  }
+  const size = 26;
+  nitroItems.push({
+    lane,
+    x: ROAD_LEFT + lane * LANE_WIDTH + (LANE_WIDTH - size) / 2,
+    y: yPos,
+    size,
+    collected: false,
+    pulse: Math.random() * Math.PI * 2,
+  });
+}
+
+function addPopup(text, x, y, color) {
+  popups.push({ text, x, y, color, life: 0.75, maxLife: 0.75 });
+}
+
 function initCoolingZones() {
   coolingZones.length = 0;
   obstacles.length = 0;
+  nitroItems.length = 0;
+  popups.length = 0;
   spawnCoolingZone(-260);
   spawnCoolingZone(-920);
-  // Two-step rhythm: obstacles between boost and cool sections
+  // Two-step rhythm: obstacles and nitro cells between boost and cool sections
   spawnObstacle(-480, coolingZones[0].lane);
   spawnObstacle(-700, coolingZones[1].lane);
+  spawnNitroItem(-360, obstacles[0].lane);
+  spawnNitroItem(-810, obstacles[1].lane);
 }
 
 // Decorative scenery items on left & right verges
@@ -380,6 +407,7 @@ function update(dt) {
       obs.hit = true;
       state.speed = Math.max(80, state.speed * 0.45);
       state.score = Math.max(0, state.score - 50);
+      addPopup("CRASH! -50", player.x + player.width / 2, player.y - 10, "#ff5252");
       // Impact sparks
       for (let s = 0; s < 10; s++) {
         particles.push({
@@ -399,6 +427,50 @@ function update(dt) {
       obstacles.splice(i, 1);
       const nextCoolLane = coolingZones.length > 0 ? coolingZones[0].lane : -1;
       spawnObstacle(-260 - Math.random() * 240, nextCoolLane);
+    }
+  }
+
+  // Update collectible nitro energy items
+  for (let i = nitroItems.length - 1; i >= 0; i--) {
+    const item = nitroItems[i];
+    item.y += scroll;
+    item.pulse += 6 * dt;
+
+    const overlapsX = player.x + player.width > item.x && player.x < item.x + item.size;
+    const overlapsY = player.y + player.height > item.y && player.y < item.y + item.size;
+    if (!item.collected && overlapsX && overlapsY) {
+      item.collected = true;
+      state.nitro = Math.min(100, state.nitro + 30);
+      state.score += 100;
+      addPopup("+30 NITRO", item.x + item.size / 2, item.y, "#ffeb3b");
+      for (let s = 0; s < 8; s++) {
+        particles.push({
+          x: item.x + item.size / 2,
+          y: item.y + item.size / 2,
+          vx: (Math.random() - 0.5) * 140,
+          vy: (Math.random() - 0.5) * 140,
+          life: 0.35,
+          maxLife: 0.35,
+          size: 3 + Math.random() * 3,
+          color: s % 2 === 0 ? "#ffeb3b" : "#ff9800",
+        });
+      }
+    }
+
+    if (item.collected || item.y > HEIGHT + 40) {
+      nitroItems.splice(i, 1);
+      const avoidLane = obstacles.length > 0 ? obstacles[0].lane : -1;
+      spawnNitroItem(-300 - Math.random() * 260, avoidLane);
+    }
+  }
+
+  // Update floating feedback popups
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const p = popups[i];
+    p.y -= 48 * dt;
+    p.life -= dt;
+    if (p.life <= 0) {
+      popups.splice(i, 1);
     }
   }
 
@@ -963,7 +1035,33 @@ function drawObstacles() {
     ctx.save();
     ctx.globalAlpha = obs.hit ? 0.45 : 1;
 
-    if (obs.type === "barrier") {
+    if (obs.type === "roadblock") {
+      // Heavy yellow/black striped roadblock with blinking beacons
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.fillRect(obs.x + 3, obs.y + 6, obs.width, obs.height);
+
+      ctx.fillStyle = "#ffc107";
+      ctx.beginPath();
+      ctx.roundRect(obs.x, obs.y, obs.width, obs.height, 4);
+      ctx.fill();
+
+      ctx.fillStyle = "#18181b";
+      for (let x = obs.x + 6; x < obs.x + obs.width - 8; x += 18) {
+        ctx.fillRect(x, obs.y + 3, 9, obs.height - 6);
+      }
+
+      ctx.strokeStyle = "#111827";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
+
+      // Blinking warning beacons
+      const blink = Math.floor(performance.now() / 180) % 2 === 0;
+      ctx.fillStyle = blink ? "#ff1744" : "#7f0000";
+      ctx.beginPath();
+      ctx.arc(obs.x + 9, obs.y + 5, 4, 0, Math.PI * 2);
+      ctx.arc(obs.x + obs.width - 9, obs.y + 5, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === "barrier") {
       // Shadow
       ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
       ctx.fillRect(obs.x + 3, obs.y + 5, obs.width, obs.height);
@@ -1043,6 +1141,60 @@ function drawTwoStepIndicator() {
   ctx.restore();
 }
 
+function drawNitroItems() {
+  for (const item of nitroItems) {
+    if (item.collected) continue;
+    const cx = item.x + item.size / 2;
+    const cy = item.y + item.size / 2;
+    const glowR = 17 + Math.sin(item.pulse) * 4;
+
+    ctx.save();
+    const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, glowR);
+    glow.addColorStop(0, "rgba(255, 235, 59, 0.85)");
+    glow.addColorStop(1, "rgba(255, 152, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Energy canister badge
+    ctx.fillStyle = "#ff6f00";
+    ctx.strokeStyle = "#fff59d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Lightning bolt icon
+    ctx.fillStyle = "#fffde7";
+    ctx.beginPath();
+    ctx.moveTo(cx + 2, cy - 8);
+    ctx.lineTo(cx - 5, cy + 1);
+    ctx.lineTo(cx, cy + 1);
+    ctx.lineTo(cx - 2, cy + 8);
+    ctx.lineTo(cx + 5, cy - 1);
+    ctx.lineTo(cx, cy - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawPopups() {
+  for (const p of popups) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.font = "800 13px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#0b0e17";
+    ctx.fillText(p.text, p.x + 1, p.y + 1);
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.text, p.x, p.y);
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
@@ -1051,6 +1203,7 @@ function render() {
   }
   drawRoad();
   drawCoolingZones();
+  drawNitroItems();
   drawObstacles();
   drawParticles();
   drawCar(player);
@@ -1058,6 +1211,7 @@ function render() {
   drawStartGantry();
   drawSpeedLines();
   drawTwoStepIndicator();
+  drawPopups();
   ctx.restore();
 }
 
