@@ -758,16 +758,17 @@ function update(dt) {
     state.levelDistance = Math.round(state.levelDistance * 1.25);
     state.energyCollected = 0;
     state.energyTarget += 1;
+    const timeBonus = Math.round(state.timeLeft * 10);
     state.timeLeft += 25;
-    state.score += 500;
+    state.score += 500 + timeBonus;
 
     if (state.level === 5) {
       state.baseMaxSpeed = 480;
       state.nitroMaxSpeed = 760;
       state.energyTarget += 2;
-      addPopup("🏆 CHAMPIONSHIP FINALE!", WIDTH / 2, player.y - 28, "#ffd740");
+      addPopup(`🏆 FINALE! +${500 + timeBonus}`, WIDTH / 2, player.y - 28, "#ffd740");
     } else {
-      addPopup(`LEVEL ${state.level}! +500`, WIDTH / 2, player.y - 24, "#00e5ff");
+      addPopup(`LVL ${state.level}! TIME BONUS +${timeBonus}`, WIDTH / 2, player.y - 24, "#00e5ff");
     }
   }
 
@@ -777,6 +778,7 @@ function update(dt) {
   levelDisplay.textContent = `${state.level}`;
   scoreDisplay.textContent = `${Math.floor(state.score)}`;
   timeDisplay.innerHTML = `${state.timeLeft.toFixed(1)}<small>s</small>`;
+  timeDisplay.style.color = state.timeLeft <= 10 ? "#ff5252" : "";
   speedDisplay.innerHTML = `${Math.round(state.speed * 0.4)} <small>KM/H</small>`;
   nitroFill.style.width = `${state.nitro}%`;
   nitroPercent.textContent = `${Math.round(state.nitro)}%`;
