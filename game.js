@@ -503,7 +503,8 @@ function update(dt) {
     if (obs.y > HEIGHT + 50) {
       obstacles.splice(i, 1);
       const nextCoolLane = coolingZones.length > 0 ? coolingZones[0].lane : -1;
-      spawnObstacle(-260 - Math.random() * 240, nextCoolLane);
+      const obsGap = Math.max(120, 260 - (state.level - 1) * 32);
+      spawnObstacle(-obsGap - Math.random() * 180, nextCoolLane);
     }
   }
 
@@ -597,8 +598,8 @@ function update(dt) {
   if (wantsNitro && (state.usingNitro ? state.nitro > 0 : state.nitro >= 15)) {
     state.usingNitro = true;
     state.nitro = Math.max(0, state.nitro - 40 * dt);
-    const baseHeatGain = 32 + (state.level - 1) * 6;
-    const heatGain = state.inCoolingZone ? Math.max(12, baseHeatGain * 0.45) : baseHeatGain;
+    const baseHeatGain = 36 + (state.level - 1) * 8;
+    const heatGain = state.inCoolingZone ? Math.max(14, baseHeatGain * 0.45) : baseHeatGain;
     state.heat = Math.min(100, state.heat + heatGain * dt);
     if (state.heat >= 100) {
       state.overheated = true;
@@ -652,22 +653,23 @@ function update(dt) {
   state.timeLeft = Math.max(0, state.timeLeft - dt);
   state.score += (state.speed * dt) / 8 + (state.usingNitro ? 20 * dt : 0);
 
-  // Update advanced AI rival racer: competitive speed + obstacle avoidance
-  const rivalTargetSpeed = Math.min(state.baseMaxSpeed + 25, 290 + (state.level - 1) * 28);
-  rival.speed += (rivalTargetSpeed - rival.speed) * Math.min(1, 1.8 * dt);
+  // Update advanced AI rival racer: competitive speed + sharper obstacle avoidance per level
+  const rivalTargetSpeed = Math.min(state.baseMaxSpeed + 35, 300 + (state.level - 1) * 36);
+  rival.speed += (rivalTargetSpeed - rival.speed) * Math.min(1, 2.2 * dt);
   rival.distance += (rival.speed * dt) / 10;
 
   // Intelligent lane selection to avoid nearby obstacles
   let bestLane = Math.floor((rival.x + rival.width / 2 - ROAD_LEFT) / LANE_WIDTH);
   bestLane = Math.max(0, Math.min(LANE_COUNT - 1, bestLane));
+  const lookAhead = 190 + (state.level - 1) * 18;
   const blocked = obstacles.some(
-    (o) => !o.hit && o.y > rival.y - 180 && o.y < rival.y + rival.height && Math.abs((o.x + o.width / 2) - (rival.x + rival.width / 2)) < LANE_WIDTH * 0.55
+    (o) => !o.hit && o.y > rival.y - lookAhead && o.y < rival.y + rival.height && Math.abs((o.x + o.width / 2) - (rival.x + rival.width / 2)) < LANE_WIDTH * 0.55
   );
   if (blocked) {
     for (let l = 0; l < LANE_COUNT; l++) {
       const lx = ROAD_LEFT + l * LANE_WIDTH + LANE_WIDTH / 2;
       const safe = !obstacles.some(
-        (o) => !o.hit && o.y > rival.y - 180 && o.y < rival.y + rival.height && Math.abs((o.x + o.width / 2) - lx) < LANE_WIDTH * 0.55
+        (o) => !o.hit && o.y > rival.y - lookAhead && o.y < rival.y + rival.height && Math.abs((o.x + o.width / 2) - lx) < LANE_WIDTH * 0.55
       );
       if (safe) {
         bestLane = l;
@@ -676,7 +678,7 @@ function update(dt) {
     }
   }
   rival.targetX = ROAD_LEFT + bestLane * LANE_WIDTH + (LANE_WIDTH - rival.width) / 2;
-  rival.x += (rival.targetX - rival.x) * Math.min(1, 6 * dt);
+  rival.x += (rival.targetX - rival.x) * Math.min(1, (6.5 + (state.level - 1) * 0.6) * dt);
 
   const relDist = rival.distance - state.distance;
   const desiredRivalY = player.y - relDist * 4.5;
