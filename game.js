@@ -649,6 +649,16 @@ function update(dt) {
   const energyDone = state.energyCollected >= state.energyTarget;
 
   if (checkpointReached && energyDone) {
+    if (state.level >= 5) {
+      state.running = false;
+      state.score += 1500;
+      overheatBanner.classList.add("hidden");
+      startOverlay.querySelector("h2").textContent = "🏆 CHAMPIONSHIP COMPLETE!";
+      startBtn.textContent = "RACE AGAIN";
+      startOverlay.classList.remove("hidden");
+      return;
+    }
+
     state.level += 1;
     state.distance = 0;
     state.nextCheckpointPct = 25;
@@ -657,7 +667,15 @@ function update(dt) {
     state.energyTarget += 1;
     state.timeLeft += 25;
     state.score += 500;
-    addPopup(`LEVEL ${state.level}! +500`, WIDTH / 2, player.y - 24, "#00e5ff");
+
+    if (state.level === 5) {
+      state.baseMaxSpeed = 480;
+      state.nitroMaxSpeed = 760;
+      state.energyTarget += 2;
+      addPopup("🏆 CHAMPIONSHIP FINALE!", WIDTH / 2, player.y - 28, "#ffd740");
+    } else {
+      addPopup(`LEVEL ${state.level}! +500`, WIDTH / 2, player.y - 24, "#00e5ff");
+    }
   }
 
   const progress = Math.min(100, (state.distance / state.levelDistance) * 100);
