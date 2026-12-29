@@ -127,6 +127,13 @@ function bindEvents() {
     }
   });
 
+  // Reset pressed keys if the window loses focus
+  window.addEventListener("blur", () => {
+    for (const code in keys) {
+      keys[code] = false;
+    }
+  });
+
   startBtn.addEventListener("click", startGame);
 }
 
