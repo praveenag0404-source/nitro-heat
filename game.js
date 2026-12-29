@@ -17,6 +17,9 @@ const objCheckpoint = document.getElementById("objCheckpoint");
 const overheatBanner = document.getElementById("overheatBanner");
 const startOverlay = document.getElementById("startOverlay");
 const startBtn = document.getElementById("startBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+const restartBtn = document.getElementById("restartBtn");
+const levelNavButtons = document.querySelectorAll("#levelNav button[data-level]");
 
 // Logical canvas dimensions
 const WIDTH = canvas.width;
@@ -279,8 +282,75 @@ function loadProgress() {
   }
 }
 
+function updateLevelNav() {
+  levelNavButtons.forEach((btn) => {
+    const lvl = Number(btn.dataset.level);
+    btn.disabled = lvl > state.unlockedLevel;
+    btn.classList.toggle("active", lvl === state.level);
+  });
+}
+
+function togglePause() {
+  if (!state.running && startOverlay.classList.contains("hidden")) {
+    // Resume
+    state.running = true;
+    state.lastTime = performance.now();
+    pauseBtn.textContent = "PAUSE";
+    requestAnimationFrame(gameLoop);
+  } else if (state.running) {
+    // Pause
+    state.running = false;
+    audio.updateEngine(0, false, false);
+    pauseBtn.textContent = "RESUME";
+  }
+}
+
+function startLevel(targetLevel = 1) {
+  audio.init();
+  state.running = true;
+  state.level = Math.min(state.unlockedLevel, Math.max(1, targetLevel));
+  state.levelDistance = Math.round(600 * Math.pow(1.25, state.level - 1));
+  state.energyTarget = 5 + (state.level - 1) + (state.level >= 5 ? 2 : 0);
+  state.baseMaxSpeed = state.level >= 5 ? 480 : 420;
+  state.nitroMaxSpeed = state.level >= 5 ? 760 : 680;
+  state.speed = 180;
+  state.distance = 0;
+  state.nextCheckpointPct = 25;
+  state.energyCollected = 0;
+  state.timeLeft = 60;
+  state.heat = 0;
+  state.overheated = false;
+  state.inCoolingZone = false;
+  state.nitro = 100;
+  state.roadOffset = 0;
+  state.gantryY = 160;
+  player.x = WIDTH / 2 - player.width / 2;
+  player.y = HEIGHT - 138;
+  player.vx = 0;
+  player.angle = 0;
+  player.wheelAngle = 0;
+  player.braking = false;
+  rival.x = ROAD_LEFT + LANE_WIDTH * 0.5 - rival.width / 2;
+  rival.targetX = rival.x;
+  rival.y = HEIGHT - 230;
+  rival.speed = 250;
+  rival.distance = 0;
+  particles.length = 0;
+  initScenery();
+  initCoolingZones();
+  startOverlay.classList.add("hidden");
+  pauseBtn.textContent = "PAUSE";
+  updateLevelNav();
+  state.lastTime = performance.now();
+  requestAnimationFrame(gameLoop);
+}
+
 function bindEvents() {
   window.addEventListener("keydown", (event) => {
+    if (event.code === "KeyP" || event.code === "Escape") {
+      togglePause();
+      return;
+    }
     if (event.code in keys) {
       keys[event.code] = true;
       if (event.code === "Space" || event.code.startsWith("Arrow")) {
@@ -303,6 +373,14 @@ function bindEvents() {
   });
 
   startBtn.addEventListener("click", startGame);
+  pauseBtn.addEventListener("click", togglePause);
+  restartBtn.addEventListener("click", () => startLevel(state.level));
+  levelNavButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const lvl = Number(btn.dataset.level);
+      if (lvl <= state.unlockedLevel) startLevel(lvl);
+    });
+  });
 }
 
 // Lightweight Web Audio synthesizer (no external files required)
@@ -1733,6 +1811,7 @@ function init() {
   loadProgress();
   initScenery();
   bindEvents();
+  updateLevelNav();
   render(); // Draw initial static frame behind start overlay
 }
 
