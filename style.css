@@ -9,10 +9,21 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at top, #1b2234 0%, #0b0e17 70%);
+  background: linear-gradient(135deg, #0d1322 0%, #161d30 45%, #1e1326 100%);
+  background-size: 200% 200%;
+  animation: ambientShift 12s ease-in-out infinite alternate;
   color: #f4f6fb;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   padding: 16px;
+}
+
+@keyframes ambientShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
 }
 
 .game-wrapper {
@@ -380,4 +391,19 @@ body {
 .controls-bar button:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .hud-stats {
+    gap: 8px;
+  }
+
+  .hud-value {
+    font-size: 0.82rem;
+  }
+
+  .controls-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
 }
