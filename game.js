@@ -38,6 +38,8 @@ const state = {
   overheatMaxSpeed: 230,
   distance: 0,
   level: 1,
+  unlockedLevel: 1,
+  bestScore: 0,
   levelDistance: 600,
   nextCheckpointPct: 25,
   energyCollected: 0,
@@ -253,6 +255,29 @@ const keys = {
   KeyS: false,
   Space: false,
 };
+
+function saveProgress() {
+  try {
+    localStorage.setItem("nitroHeatSave", JSON.stringify({
+      unlockedLevel: state.unlockedLevel,
+      bestScore: state.bestScore,
+    }));
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+}
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem("nitroHeatSave");
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (typeof data.unlockedLevel === "number") state.unlockedLevel = Math.min(5, Math.max(1, data.unlockedLevel));
+    if (typeof data.bestScore === "number") state.bestScore = Math.max(0, data.bestScore);
+  } catch {
+    // Ignore malformed data
+  }
+}
 
 function bindEvents() {
   window.addEventListener("keydown", (event) => {
@@ -817,6 +842,9 @@ function update(dt) {
       audio.updateEngine(0, false, false);
       audio.playVictory();
       state.score += 1500;
+      state.bestScore = Math.max(state.bestScore, Math.floor(state.score));
+      state.unlockedLevel = 5;
+      saveProgress();
       overheatBanner.classList.add("hidden");
       startOverlay.querySelector("h2").textContent = "🏆 CHAMPIONSHIP COMPLETE!";
       startBtn.textContent = "RACE AGAIN";
@@ -825,6 +853,9 @@ function update(dt) {
     }
 
     state.level += 1;
+    state.unlockedLevel = Math.max(state.unlockedLevel, state.level);
+    state.bestScore = Math.max(state.bestScore, Math.floor(state.score));
+    saveProgress();
     state.distance = 0;
     state.nextCheckpointPct = 25;
     state.levelDistance = Math.round(state.levelDistance * 1.25);
@@ -1699,6 +1730,7 @@ function gameLoop(timestamp) {
 }
 
 function init() {
+  loadProgress();
   initScenery();
   bindEvents();
   render(); // Draw initial static frame behind start overlay
