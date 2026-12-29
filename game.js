@@ -364,9 +364,10 @@ function update(dt) {
   // Subtle high-speed suspension bounce
   player.bouncePhase += (state.speed * 0.04 + 6) * dt;
 
-  // Keep player within road boundaries
-  const minX = ROAD_LEFT + 8;
-  const maxX = ROAD_RIGHT - player.width - 8;
+  // Narrower road boundaries & sharp-turn drift pressure at higher levels
+  const narrowMargin = Math.min(28, (state.level - 1) * 8);
+  const minX = ROAD_LEFT + 8 + narrowMargin;
+  const maxX = ROAD_RIGHT - player.width - 8 - narrowMargin;
   if (player.x < minX) {
     player.x = minX;
     player.vx = 0;
@@ -436,9 +437,11 @@ function update(dt) {
       state.inCoolingZone = true;
     }
 
-    if (zone.y > HEIGHT + 40) {
+  if (zone.y > HEIGHT + 40) {
       coolingZones.splice(i, 1);
-      spawnCoolingZone(-620 - Math.random() * 260);
+      // Limited cooling opportunities as level increases
+      const cooldownGap = 620 + (state.level - 1) * 140 + Math.random() * 260;
+      spawnCoolingZone(-cooldownGap);
     }
   }
 
@@ -566,7 +569,8 @@ function update(dt) {
   if (wantsNitro && (state.usingNitro ? state.nitro > 0 : state.nitro >= 15)) {
     state.usingNitro = true;
     state.nitro = Math.max(0, state.nitro - 40 * dt);
-    const heatGain = state.inCoolingZone ? 14 : 32;
+    const baseHeatGain = 32 + (state.level - 1) * 6;
+    const heatGain = state.inCoolingZone ? Math.max(12, baseHeatGain * 0.45) : baseHeatGain;
     state.heat = Math.min(100, state.heat + heatGain * dt);
     if (state.heat >= 100) {
       state.overheated = true;
